@@ -45,6 +45,14 @@ Systemmenü > WEBPAD > A schaltet es ein (bleibt gespeichert).
 Am Handy Profil wählen oder anlegen, dann A drücken zum Mitspielen. Quelle der Seite:
 `web/webpad.html`, eingebettet beim Build (`tools/pd_embed.py`).
 
+## Ton
+
+Am PC über SDL (Systemmenü > TON: Links/Rechts Lautstärke, A stumm). `--mute` schaltet ihn ab,
+`--wav ton.wav` schreibt ihn in eine Datei (auch mit `--headless`). Die Konsole gibt über die
+internen DACs an GPIO25/26 aus, gedacht für einen kleinen Klasse-D-Verstärker (noch nicht
+bestückt); die CMake-Optionen `PD_AUDIO_DAC_DIFF`, `PD_AUDIO_DAC_GAIN` und
+`PD_AUDIO_AMP_EN_PIN` passen sie an den Verstärker an (SPEC 1.3). TESTBILD, Seite 5, spielt alle Wellenformen zum Ausprobieren.
+
 ## ESP32 (Konsole)
 
 Voraussetzungen: ESP-IDF **v5.5** (`IDF_PATH`, `. $IDF_PATH/export.sh`), System-Python 3 mit
@@ -102,7 +110,7 @@ Weitere Befehle: `stick <lx> <ly> <rx> <ry> [ms]`, `hang` (Watchdog-Test), `cras
 | `snake` | Schlange, 1-4P; Modus KLASSIK (allein mit Highscore) oder POWER (Powerups: langsamer, schneller, unverwundbar, unsichtbar); ab 2P gewinnt, wer übrig bleibt |
 | `stapel` | Fallblock-Spiel mit Farbreihen, 1P, Spielstand |
 | `tennis` | Schläger und Ball, 1-2P (CPU als Gegner, zweiter Spieler per Join) |
-| `testbild` | Testseiten für Eingabe, Fonts, Grafik, Sprites |
+| `testbild` | Testseiten für Eingabe, Fonts, Grafik, Sprites, Ton |
 
 ## Neues Spiel
 

@@ -35,6 +35,9 @@ bool netStartOk = true;
 bool netRunning = false;
 std::vector<pd::hal::net::Event> netIn;
 std::vector<NetMsg> netOut;
+bool audioOk = true;
+void (*audioRender)(int16_t*, size_t) = nullptr;
+uint32_t audioRate = 0;
 
 void netOpen(pd::hal::net::ClientId c) {
   pd::hal::net::Event e{};
@@ -90,6 +93,7 @@ void reset() {
   netIn.clear();
   netOut.clear();
   seedCalls = 0;
+  audioOk = true;
 }
 void clearStorage() { store.clear(); }
 
@@ -193,4 +197,13 @@ bool send(ClientId c, const uint8_t* d, size_t len) {
   return true;
 }
 }  // namespace net
+namespace audio {
+bool start(uint32_t rate, RenderFn fn) {
+  if (!testhal::audioOk) return false;
+  testhal::audioRate = rate;
+  testhal::audioRender = fn;
+  return true;
+}
+void stop() { testhal::audioRender = nullptr; }
+}  // namespace audio
 }  // namespace pd::hal

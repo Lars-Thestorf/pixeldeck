@@ -20,6 +20,7 @@ endif()
 
 add_executable(pixeldeck
   main.cpp
+  audio_pc.cpp
   sdl_hal.cpp
   heap_guard.cpp
   net_pc.cpp

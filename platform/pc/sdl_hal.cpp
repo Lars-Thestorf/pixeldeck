@@ -232,6 +232,7 @@ void init() {
 
 void present(const uint16_t* fb) {
   std::memcpy(g.lastFrame, fb, sizeof g.lastFrame);
+  pd::pc::audioFrame();
   if (!g.videoOk) return;
   SDL_UpdateTexture(g.tex, nullptr, fb, pd::pc::MW * 2);
 

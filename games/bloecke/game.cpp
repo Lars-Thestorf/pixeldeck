@@ -56,7 +56,7 @@ constexpr Sfx kRotate{Wave::Square, 420, 480, 20, 90, 128, 0, 5};
 constexpr Sfx kLand{Wave::Triangle, 180, 120, 50, 160, 0, 0, 20};
 constexpr Sfx kClear{Wave::Square, 500, 1000, 180, 180, 64, 0, 60};
 constexpr Sfx kClear4{Wave::Square, 400, 1400, 400, 200, 64, 0, 100};
-constexpr Sfx kOver{Wave::Noise, 300, 60, 600, 200, 0, 0, 200};
+constexpr Sfx kOver{Wave::Noise, 4000, 300, 600, 200, 0, 0, 200};
 
 // Spielstand (SPEC 8), nur Feld 1 und nur allein
 struct SaveData {

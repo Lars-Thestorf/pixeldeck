@@ -24,6 +24,7 @@ add_executable(pd_tests
   test_profiles.cpp
   test_registry.cpp
   test_webpad.cpp
+  test_audio.cpp
 )
 set_source_files_properties(test_game.cpp PROPERTIES COMPILE_DEFINITIONS PD_GAME_SYMBOL=testgame)
 set_source_files_properties(test_game_duo.cpp PROPERTIES COMPILE_DEFINITIONS PD_GAME_SYMBOL=duo)
@@ -50,6 +51,12 @@ add_test(NAME smoke_snake_4p
   COMMAND pixeldeck --headless --game snake --ticks 36000 --seed 3 --fuzz-input 11
           --fuzz-players 4 --data-dir ${smoke_dir}/data4 --out ${smoke_dir}/snake_4p.png)
 set_tests_properties(smoke_snake_4p PROPERTIES TIMEOUT 60
+  FAIL_REGULAR_EXPRESSION "Heap-Allokation;\\[ERROR\\]")
+# Ton headless als WAV aufzeichnen (Synth im Mixer-Pfad, SPEC 10)
+add_test(NAME smoke_audio
+  COMMAND pixeldeck --headless --game snake --ticks 7200 --seed 5 --fuzz-input 13
+          --fuzz-players 4 --data-dir ${smoke_dir}/data_audio --wav ${smoke_dir}/snake.wav)
+set_tests_properties(smoke_audio PROPERTIES TIMEOUT 60
   FAIL_REGULAR_EXPRESSION "Heap-Allokation;\\[ERROR\\]")
 add_test(NAME smoke_launcher
   COMMAND pixeldeck --headless --ticks 20000 --seed 1 --fuzz-input 3

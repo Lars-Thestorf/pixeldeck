@@ -181,9 +181,13 @@ void cmdStat() {
   const LinkState s = g_link;
   portEXIT_CRITICAL(&g_mux);
   const int64_t now = esp_timer_get_time();
-  printf("@@STAT heap=%u heap_min=%u largest=%u dma=%u dma_largest=%u stack_free=%u "
+  uint32_t aBlocks, aErrors;
+  int aErr, aState;
+  pd::esp::audioStat(aBlocks, aErrors, aErr, aState);
+  printf("@@STAT audio_blocks=%lu audio_errors=%lu audio_err=%d audio_task=%d heap=%u heap_min=%u largest=%u dma=%u dma_largest=%u stack_free=%u "
          "present_us=%lu present_max_us=%lu xmega_pkts=%lu xmega_rate=%lu/s rx_bytes=%lu rx_overflow=%lu link_age_ms=%lld "
          "buttons=%04x lx=%u ly=%u rx=%u ry=%u bat=%u\n",
+         (unsigned long)aBlocks, (unsigned long)aErrors, aErr, aState,
          unsigned(heap_caps_get_free_size(MALLOC_CAP_8BIT)),
          unsigned(heap_caps_get_minimum_free_size(MALLOC_CAP_8BIT)),
          unsigned(heap_caps_get_largest_free_block(MALLOC_CAP_8BIT)),

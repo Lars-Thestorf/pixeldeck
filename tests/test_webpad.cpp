@@ -252,7 +252,7 @@ TEST_CASE("Einstellungen: Version 2 wird übernommen, Sprache Englisch") {
   REQUIRE(hal::storage::save("os", "settings", &v2, offsetof(os::Settings, lang)));
   os::Settings s;
   REQUIRE(os::loadSettings(s));
-  CHECK(s.version == 3);
+  CHECK(s.version == 4);
   CHECK(s.brightnessLevel == 2);
   CHECK(s.webpadOn == 1);
   CHECK(std::string(s.apPass) == "12345678");
@@ -272,11 +272,11 @@ TEST_CASE("Sprache: Systemmenü schaltet um, gespeichert, Handys bekommen WELCOM
     }
     if (f > 2 && f % 10 == 0) testhal::netMsg(5, state(0));  // Heartbeat
     if (f >= 10 && f < 75) b = uint16_t(Button::Start) | uint16_t(Button::Select);  // Menü auf
-    // WEITER, BEENDEN, SPIELER, PROFILE, REKORDE, WEBPAD, HELL, ENGLISH
-    if (f >= 78 && f <= 90 && f % 2 == 0) b = uint16_t(Button::Down);
-    if (f == 94) b = uint16_t(Button::Right);  // -> DEUTSCH
-    if (f == 96) CHECK(os::g_lang == Lang::De);
-    if (f == 98) b = uint16_t(Button::B);      // schließen, speichert
+    // WEITER, BEENDEN, SPIELER, PROFILE, REKORDE, WEBPAD, HELL, TON, ENGLISH
+    if (f >= 78 && f <= 92 && f % 2 == 0) b = uint16_t(Button::Down);
+    if (f == 96) b = uint16_t(Button::Right);  // -> DEUTSCH
+    if (f == 98) CHECK(os::g_lang == Lang::De);
+    if (f == 100) b = uint16_t(Button::B);     // schließen, speichert
     testhal::device.state.buttons = b;
   };
   CHECK(os::run(direct("testgame", 140)) == 0);
@@ -305,7 +305,7 @@ TEST_CASE("Einstellungen: Version 1 wird übernommen") {
   REQUIRE(hal::storage::save("os", "settings", &v1, sizeof v1));
   os::Settings s;
   REQUIRE(os::loadSettings(s));
-  CHECK(s.version == 3);
+  CHECK(s.version == 4);
   CHECK(s.brightnessLevel == 3);
   CHECK(std::string(s.lastGame) == "snake");
   CHECK(s.webpadOn == 0);

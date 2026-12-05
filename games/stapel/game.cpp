@@ -26,7 +26,7 @@ constexpr uint16_t LABEL = rgb(110, 110, 110);
 constexpr Sfx kMove{Wave::Square, 300, 300, 15, 90, 128, 0, 5};
 constexpr Sfx kLand{Wave::Triangle, 180, 120, 50, 160, 0, 0, 20};
 constexpr Sfx kClear{Wave::Square, 500, 1000, 180, 180, 64, 0, 60};
-constexpr Sfx kOver{Wave::Noise, 300, 60, 600, 200, 0, 0, 200};
+constexpr Sfx kOver{Wave::Noise, 4000, 300, 600, 200, 0, 0, 200};
 
 constexpr int kDx[4] = {0, 1, 0, -1}, kDy[4] = {-1, 0, 1, 0};  // Lage des 2. Blocks
 

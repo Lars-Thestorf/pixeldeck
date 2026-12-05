@@ -19,6 +19,9 @@ void linkStart();
 void devSnapshotFrame(const uint16_t* fb);  // letztes Bild für "!fb"
 void devMainTaskHook();                      // "!hang"/"!crash" im Kontext der Hauptschleife
 
+// hal_audio.cpp: Diagnose für "!stat" (Blöcke an den DAC, Fehler, eTaskState des Tasks)
+void audioStat(uint32_t& blocks, uint32_t& errors, int& lastErr, int& taskState);
+
 // hal_system.cpp
 void resetInfoInit();  // Neustartgrund und RTC-Daten beim Boot auswerten
 void seedInit();       // Entropie sammeln, bevor I2S/DMA laufen

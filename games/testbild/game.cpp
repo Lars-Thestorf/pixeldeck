@@ -1,5 +1,5 @@
 // Testbild: Testspiel für M1. Prüft Eingabe, beide Fonts, Zeichenfunktionen,
-// Sprites (Animation, Spiegeln), Arena (ctx.alloc) und PRNG.
+// Sprites (Animation, Spiegeln), Arena (ctx.alloc), PRNG und Ton (M5).
 // L/R wechselt die Seite.
 #include <cmath>
 #include <cstdio>
@@ -39,7 +39,8 @@ public:
       case 0: pageInput(ctx); break;
       case 1: pageFonts(ctx); break;
       case 2: pageShapes(ctx); break;
-      default: pageSprite(ctx); break;
+      case 3: pageSprite(ctx); break;
+      default: pageSound(ctx); break;
     }
     for (int i = 0; i < PAGES; ++i) g.pixel(Gfx::W - 2 * PAGES + 2 * i + 1, Gfx::H - 1, i == page_ ? color::WHITE : DIM);
   }
@@ -47,7 +48,7 @@ public:
   void onShutdown(Context& ctx) override { ctx.log("beendet nach %u Ticks", unsigned(ctx.tick())); }
 
 private:
-  static constexpr int PAGES = 4;
+  static constexpr int PAGES = 5;
   static constexpr int NP = 48;
   struct Particle { int16_t x, y, vx, vy; uint8_t life; uint16_t c; };  // 1/16 px
 
@@ -172,6 +173,44 @@ private:
     g.text(19, 7, ctx.tr("X SPARKS", "X FUNKEN"), DIM);
   }
 
+  // Seite 5: Synth. A Rechteck, B Dreieck, X Rauschen, Y Sweep; Hoch/Runter Halbtöne,
+  // Links/Rechts Pulsbreite. Balken unten: belegte Kanäle.
+  void pageSound(Context& ctx) {
+    Gfx& g = ctx.gfx;
+    Player& p = ctx.input.player(0);
+    static constexpr uint8_t kDuty[] = {32, 64, 128};
+    static constexpr const char* kDutyName[] = {"12%", "25%", "50%"};
+    if (p.pressed(Button::Up) && note_ < 36) ++note_;
+    if (p.pressed(Button::Down) && note_ > -24) --note_;
+    if (p.pressed(Button::Left) && duty_ > 0) --duty_;
+    if (p.pressed(Button::Right) && duty_ < 2) ++duty_;
+    const uint16_t f = uint16_t(440.0f * std::pow(2.0f, float(note_) / 12.0f) + 0.5f);
+    Sfx s{Wave::Square, f, f, 300, 200, kDuty[duty_], 5, 60};
+    if (p.pressed(Button::A)) ctx.audio.play(s);
+    if (p.pressed(Button::B)) { s.wave = Wave::Triangle; ctx.audio.play(s); }
+    if (p.pressed(Button::X)) {
+      s.wave = Wave::Noise;
+      s.freqStart = s.freqEnd = uint16_t(f * 8 > 20000 ? 20000 : f * 8);
+      ctx.audio.play(s);
+    }
+    if (p.pressed(Button::Y)) {
+      s.freqEnd = uint16_t(f * 2);
+      s.durationMs = 500;
+      ctx.audio.play(s);
+    }
+
+    char buf[24];
+    std::snprintf(buf, sizeof buf, "%u HZ", unsigned(f));
+    g.text(1, 1, buf, color::YELLOW, Font::Large);
+    g.text(50, 3, kDutyName[duty_], DIM);  // Pulsbreite (nur Rechteck)
+    g.text(1, 11, ctx.tr("A SQR  B TRI", "A RECHT B DREI"), DIM);
+    g.text(1, 17, ctx.tr("X NOISE Y SWEEP", "X RAUSCH Y HOCH"), DIM);
+    static constexpr uint16_t kCh[Audio::CHANNELS] = {color::YELLOW, color::ORANGE, color::CYAN,
+                                                      color::WHITE};
+    for (int ch = 0; ch < Audio::CHANNELS; ++ch)
+      g.fillRect(1 + ch * 8, 26, 6, 3, ctx.audio.busy(ch) ? kCh[ch] : DIM);
+  }
+
   void spawn(Context& ctx, int x, int y) {
     for (int n = 0; n < 2; ++n) {
       for (int i = 0; i < NP; ++i) {
@@ -191,6 +230,7 @@ private:
   }
 
   int page_ = 0, scroll_ = 0;
+  int note_ = 0, duty_ = 2;  // Tonseite: Halbtöne relativ zu 440 Hz, Pulsbreite
   bool large_ = false;
   int sx_ = 28 * 16, sy_ = 14 * 16;
   uint8_t flip_ = 0;

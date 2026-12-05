@@ -1,6 +1,6 @@
 # pixeldeck - Spezifikation
 
-Stand: 2026-12-05, Version 0.14 (neue Spiele BLOECKE und KISTEN, portiert aus larsledmatrix, siehe 17; Version 0.13: Snake POWER: Bombe, grünes Futter, 10 Futter gleichzeitig, mehr Powerups, Regenbogenschlange bei Unverwundbarkeit; Version 0.12: Gäste bekommen eine eigene Farbe aus der Palette, siehe 7.1, WebPad-SLOT mit Farbindex; Version 0.11: Spiele: Snake und Tennis in Profilfarbe, Snake langsamer, Tennis-Mittellinie zentriert, Stapel-Vorschau am Schacht; Version 0.10: Sprache der Oberfläche einstellbar, Englisch oder Deutsch, Vorgabe Englisch, siehe 12.4; Version 0.9: Begrüßung mit Profil nach dem Einschalten, Podestfarben in der Rekordliste, Start+Select ohne Haltezeit; Version 0.8: Snake mit 1-4 Spielern und Powerup-Modus, Simulator-Option `--fuzz-players`; Version 0.7: Festlegungen aus M6 eingearbeitet: WebPad mit Access Point, Captive Portal, Protokoll, Controller-Seite, PC-Server; M5 Audio steht noch aus; Version 0.6: Festlegungen aus M4: Slots, Lobby, Profile, Highscores, Tastaturlayouts, Gamepads; Version 0.5: Festlegungen und Messwerte aus M3; Version 0.4: M1 und M2; Version 0.2: Registry per CMake, WebPad-Protokoll im Core und Profilwahl beim Join im laufenden Spiel bestätigt)
+Stand: 2026-12-05, Version 0.16 (Tonausgabe am ESP über die internen DACs GPIO25/26 an einen Klasse-D-Verstärker vorbereitet, siehe 1.3 und 10; Version 0.15: M5 Audio: Synth im Core, Sfx-API, SDL-Ausgabe am PC, Lautstärke im Systemmenü, siehe 10; ESP ohne Ton-Hardware stumm; Version 0.14: neue Spiele BLOECKE und KISTEN, portiert aus larsledmatrix, siehe 17; Version 0.13: Snake POWER: Bombe, grünes Futter, 10 Futter gleichzeitig, mehr Powerups, Regenbogenschlange bei Unverwundbarkeit; Version 0.12: Gäste bekommen eine eigene Farbe aus der Palette, siehe 7.1, WebPad-SLOT mit Farbindex; Version 0.11: Spiele: Snake und Tennis in Profilfarbe, Snake langsamer, Tennis-Mittellinie zentriert, Stapel-Vorschau am Schacht; Version 0.10: Sprache der Oberfläche einstellbar, Englisch oder Deutsch, Vorgabe Englisch, siehe 12.4; Version 0.9: Begrüßung mit Profil nach dem Einschalten, Podestfarben in der Rekordliste, Start+Select ohne Haltezeit; Version 0.8: Snake mit 1-4 Spielern und Powerup-Modus, Simulator-Option `--fuzz-players`; Version 0.7: Festlegungen aus M6 eingearbeitet: WebPad mit Access Point, Captive Portal, Protokoll, Controller-Seite, PC-Server; M5 Audio steht noch aus; Version 0.6: Festlegungen aus M4: Slots, Lobby, Profile, Highscores, Tastaturlayouts, Gamepads; Version 0.5: Festlegungen und Messwerte aus M3; Version 0.4: M1 und M2; Version 0.2: Registry per CMake, WebPad-Protokoll im Core und Profilwahl beim Join im laufenden Spiel bestätigt)
 
 pixeldeck ist ein kleines "Betriebssystem" mit Spielen für eine selbstgebaute Spielekonsole (ESP32 + 64x32 RGB-LED-Matrix). Derselbe C++-Code läuft nativ auf dem ESP32 und als Simulator am PC. Dieses Dokument beschreibt alles oberhalb der Hardware-Ansteuerung; die HAL wird hier nur als Schnittstelle spezifiziert.
 
@@ -18,7 +18,7 @@ Kennzeichnung: **[Annahme]** = begründete Festlegung ohne Messung oder ausdrüc
 | Tasten | A, B, X, Y, L, R, Start, Select, D-Pad (4), linker + rechter Analogstick mit L3/R3, Power |
 | Power | Akkumessung, Lade-Erkennung und Power-Taste am xmega, Daten per UART (siehe 1.2) |
 | USB | einziger Anschluss, am xmega: Laden, USB-CDC-Brücke auf ESP-UART0 (Flashen, Log), DFU für den xmega |
-| Ton | noch keine Hardware |
+| Ton | geplant: interne DACs (GPIO25/26) an kleinen Klasse-D-Verstärker mit 8-Ohm-Lautsprechern (1.3), noch nicht bestückt |
 
 ### 1.1 Display-Anschluss (M3)
 
@@ -73,6 +73,23 @@ Bis M3 setzte ein fehlerhafter Interrupt (ISC per `|=` auf Low-Level) die Taste 
 Dauer-ISR mit 100-ms-Delays; die Hauptschleife stand, der ESP sah das Power-Bit nie.
 
 ---
+
+### 1.3 Ton-Anschluss (0.16, Hardware noch nicht bestückt)
+
+DAC 1 an GPIO25 und DAC 2 an GPIO26, 8 Bit, 0-3,3 V, an einen kleinen Klasse-D-Verstärker mit
+8-Ohm-Lautsprechern. Beide Pins sind sonst unbelegt. Die DACs laufen per DMA über **I2S0**; die
+HUB75-Lib belegt auf dem ESP32 I2S1, `bootloader_random` (I2S0) ist beim Audio-Start schon wieder
+freigegeben. Takt aus PLL_D2 (APLL bleibt frei). Umsetzung: `platform/pixeldeck/esp32/main/hal_audio.cpp`.
+
+CMake-Optionen der ESP-Firmware, je nach Verstärker:
+
+| Option | Vorgabe | Bedeutung |
+|---|---|---|
+| `PD_AUDIO_DAC_DIFF` | OFF | OFF: beide DACs gleiches Signal (Stereo-Verstärker mit zwei Lautsprechern, oder Mono-Verstärker an einem Ausgang). ON: GPIO26 gegenphasig, für Verstärker mit Differenzeingang (INP/INN), doppelter Hub. Gleiches Signal an INP und INN wäre still |
+| `PD_AUDIO_DAC_GAIN` | 2 | feste Verstärkung vor der 8-Bit-Wandlung; ein voller Kanal ±56 von ±127 Stufen, mehr wird begrenzt |
+| `PD_AUDIO_AMP_EN_PIN` | -1 | Freigabe-Pin des Verstärkers (SD/EN, high = an), an nach der Anlauframpe, aus vor der Abklingrampe; -1 = keiner |
+
+Ohne bestückten Verstärker schadet die Ausgabe nicht: die Pins liegen dann ruhig auf 1,65 V.
 
 ## 2. Architektur
 
@@ -415,7 +432,7 @@ public:
 | ESP32 | NVS (Wear-Leveling durch IDF), Partition `nvs` 128 KB (M3), ein Blob pro Schlüssel |
 | PC | `~/.pixeldeck/` (Linux), `%APPDATA%\pixeldeck\` (Windows) |
 
-OS-Daten (Profile, Scores, Einstellungen) liegen in reservierten Namensräumen ohne `g_`-Präfix: Einstellungen in `os/settings` (Version 2 seit M6: zusätzlich WebPad an/aus, SSID-Suffix, WLAN-Passwort; Version 3 seit 0.10: zusätzlich Sprache; ältere Versionen werden übernommen, neue Felder bekommen ihre Vorgabe), Profile in `os/profiles`, Highscores in `s_<id>/top`. Namensräume und Schlüssel: nur `[a-z0-9_]`, max. 15 Zeichen. Am PC ist das Verzeichnis per `--data-dir` wählbar; geschrieben wird atomar (temporäre Datei, dann umbenennen).
+OS-Daten (Profile, Scores, Einstellungen) liegen in reservierten Namensräumen ohne `g_`-Präfix: Einstellungen in `os/settings` (Version 2 seit M6: zusätzlich WebPad an/aus, SSID-Suffix, WLAN-Passwort; Version 3 seit 0.10: zusätzlich Sprache; Version 4 seit M5: zusätzlich Lautstärke und stumm; ältere Versionen werden übernommen, neue Felder bekommen ihre Vorgabe), Profile in `os/profiles`, Highscores in `s_<id>/top`. Namensräume und Schlüssel: nur `[a-z0-9_]`, max. 15 Zeichen. Am PC ist das Verzeichnis per `--data-dir` wählbar; geschrieben wird atomar (temporäre Datei, dann umbenennen).
 
 ---
 
@@ -442,30 +459,57 @@ Grobe RAM-Bilanz ESP32 **[Annahme, nicht gemessen]**:
 
 ## 10. Audio
 
-Hardware fehlt noch. Die Spiel-API ist trotzdem festgelegt, damit Spiele schon Ton benutzen können; am PC funktioniert sie über SDL.
+Die Spiel-API und der Synth sind seit M5 fertig und laufen am PC über SDL. Seit 0.16 gibt die ESP-Firmware über die internen DACs aus (1.3); der Verstärker ist noch nicht bestückt, nach Gehör abgestimmt ist am Gerät also noch nichts.
 
-- **Synth im Core**, 4 Kanäle: 2x Rechteck (einstellbare Pulsbreite), 1x Dreieck, 1x Rauschen.
-- Version 1: **nur Soundeffekte.** Musik (Tracker-Format) kommt später; die Kanal-API wird so gebaut, dass Musik ohne Bruch aufsetzt (z. B. ein Kanal für Effekte reservierbar).
-- Spiele schreiben Befehle in eine Queue; das Mischen läuft in einem eigenen Task.
+- **Synth im Core** (`core/src/synth.*`), 4 Kanäle mit fester Wellenform: 0 und 1 Rechteck (Pulsbreite einstellbar), 2 Dreieck, 3 Rauschen.
+- Version 1: **nur Soundeffekte.** Musik (Tracker-Format) kommt später auf denselben Kanälen; dafür lässt sich ein Kanal ausdrücklich wählen (`play(sfx, channel)`), `stop()` und `busy()` arbeiten pro Kanal.
+- Spiele schreiben Befehle in eine Queue; gemischt wird im Audio-Thread der Plattform (Abweichung von "eigener Task im Core", siehe 11).
 - Ausgabe an die HAL: **22 050 Hz, mono, `int16_t`**.
-- Globale Lautstärke und Stummschaltung im Systemmenü.
+- Globale Lautstärke und Stummschaltung im Systemmenü (12.2).
 
 ```cpp
-struct Sfx {                                // Skizze, Details bei M5
-  Wave     wave;                            // Square, Triangle, Noise
-  uint16_t freqStart, freqEnd;              // Hz, linearer Sweep
-  uint16_t durationMs;
-  uint8_t  volume;                          // 0-255
-  uint8_t  duty;                            // nur Square
-  uint8_t  attackMs, releaseMs;
+enum class Wave : uint8_t { Square, Triangle, Noise };
+
+struct Sfx {                                // Aggregat, als constexpr im Flash
+  Wave     wave = Wave::Square;
+  uint16_t freqStart = 440, freqEnd = 440;  // Hz, linearer Verlauf über die ganze Dauer
+  uint16_t durationMs = 100;                // Gesamtdauer inklusive Ausklingen
+  uint8_t  volume = 200;                    // 0-255
+  uint8_t  duty = 128;                      // nur Square, 128 = 50 %
+  uint8_t  attackMs = 0, releaseMs = 0;     // linear ein-/ausblenden, Teil der Dauer
 };
 
 class Audio {
 public:
-  void play(const Sfx& sfx, int channel = -1);  // -1: OS wählt passenden Kanal
-  void stop(int channel);
+  static constexpr int CHANNELS = 4;
+  static constexpr int ANY = -1;
+  int  play(const Sfx& sfx, int channel = ANY);  // benutzter Kanal, -1 ohne Tonausgabe
+  void stop(int channel);                        // ANY = alle
+  bool busy(int channel) const;                  // läuft dort noch ein Effekt
 };
+
+// Beispiel
+constexpr pd::Sfx kEat{pd::Wave::Square, 600, 900, 60, 180, 64, 0, 20};
+ctx.audio.play(kEat);
 ```
+
+Festlegungen M5:
+- **Kanalwahl:** Mit `ANY` (oder einem Kanal mit anderer Wellenform) nimmt das OS den Kanal zur Wellenform; bei Rechteck den freien der beiden, sonst den, der schon länger spielt. Ein neuer Effekt ersetzt den alten auf dem Kanal. `busy()` schätzt aus Startzeit und Dauer, ohne Rückfrage beim Audio-Thread.
+- **Klang:** Phasenakkumulator (32 Bit) mit linear wanderndem Phasenschritt, also echter linearer Frequenzverlauf. Rechteck ohne Bandbegrenzung (Chiptune). Dreieck aus der Phase. Rauschen: 15-Bit-LFSR, der bei jedem Phasenüberlauf einmal taktet; `freq` ist beim Rauschen also der Takt (sinnvoll ca. 200-20 000 Hz, tief knackt es nur), der LFSR startet je Effekt gleich, damit Effekte reproduzierbar klingen. Frequenzen werden auf 1 Hz bis 11 025 Hz (Rauschen: bis 22 049 Hz) begrenzt.
+- **Pegel:** Spitze pro Kanal `volume * 28`, vier Kanäle zusammen bleiben unter 32 767; danach Gesamtlautstärke und Begrenzung auf `int16_t`.
+- **Lautstärke:** 8 Stufen **[Annahme]** (12, 24, 40, 64, 96, 136, 190, 256 von 256), Vorgabe Stufe 5 von 8 (Index 4), dazu "stumm", das die Stufe behält. Gespeichert in `os/settings` (Version 4). Stumm laufen Effekte unhörbar weiter, damit sie nach dem Lautschalten nicht verspätet kommen.
+- **Queue:** 32 Befehle, sperrfrei (ein Schreiber im OS-Task, ein Leser im Audio-Thread, `std::atomic`). Ist sie voll, wird der Befehl verworfen und `play()` liefert -1. Der Audio-Thread leert sie zu Beginn jedes `render()`.
+- **OS:** Öffnen des Systemmenüs und Beenden eines Spiels stoppen alle Kanäle (das Spiel ist eingefroren). Launcher und Systemmenü haben leise Klicks für Blättern, Bestätigen, Zurück und Spielstart sowie einen Probeton beim Ändern der Lautstärke **[Annahme]**.
+- **Spiele:** Snake, Tennis, STAPEL, BLOECKE und KISTEN haben Effekte (Futter, Treffer, Landen, Reihe, Spielende usw.); die Werte sind **[Annahme]**, nach Gehör anpassen. TESTBILD hat eine Seite TON (5/5): A Rechteck, B Dreieck, X Rauschen, Y Sweep um eine Oktave, Hoch/Runter Halbtöne um 440 Hz, Links/Rechts Pulsbreite (12/25/50 %), unten belegte Kanäle.
+- **Speicher:** Synth und Queue ca. 1 KB statisch, nichts in der Arena, kein Heap.
+
+Festlegungen ESP-Ausgabe (0.16):
+- Task `pd_audio` auf Kern 0, Prio 7 (über `pd_link`), 3 KB Stack. Asynchroner Modus des Treibers: 4 DMA-Puffer zu 256 Samples laufen im Ring, die DMA hält nie an. Der Interrupt meldet jeden ausgegebenen Puffer über eine Queue, der Task füllt ihn mit dem nächsten Block aus `render()` (`dac_continuous_write_asynchronously`); der DAC gibt den Takt vor. Latenz bis ca. 46 ms. Ist der Task zu spät, wiederholt sich ein alter Block, es hängt nichts.
+- Verworfen: blockierender Modus (`dac_continuous_write`). Er blieb am Gerät nach 5 Blöcken stehen (DMA leergelaufen, alle Puffer noch in der Kette des Treibers, ohne freien Puffer kein Neustart); am Oszilloskop dauerhaft 1,6 V, und nach 32 Effekten war die Synth-Queue voll.
+- Diagnose: `!stat` zeigt `audio_blocks` (an den DAC gegeben, ca. 86/s), `audio_errors`, `audio_err` (letzter Fehlercode) und `audio_task` (`eTaskState`).
+- Wandlung: `int16_t` mal `PD_AUDIO_DAC_GAIN`, gerundet auf 0-255 um die Mitte 128, begrenzt. Stille ist genau 128, also kein Rauschen im Leerlauf.
+- Anlauf- und Abklingrampe 0 → 128 → 0 über 40 ms, damit der Verstärker beim Start nicht knackt.
+- Bei den unteren Lautstärkestufen bleiben nur wenige DAC-Stufen (Stufe 1: ca. ±3); Rechteck klingt damit noch sauber, Dreieck und Ausblenden werden stufig. Ob die Stufen am Gerät passen, zeigt erst der Verstärker **[Annahme]**.
 
 ---
 
@@ -537,9 +581,10 @@ namespace app {
   LastReset lastReset();                    // Grund des letzten Neustarts, einmal nach Boot
 }
 
-namespace audio {                           // reserviert
-  void   init(uint32_t sampleRate);
-  size_t write(const int16_t* samples, size_t n);  // darf blockieren; ESP vorerst No-Op
+namespace audio {                           // M5
+  using RenderFn = void (*)(int16_t* out, size_t n);
+  bool start(uint32_t sampleRate, RenderFn render);  // false = keine Ausgabe (ESP ohne Hardware)
+  void stop();
 }
 
 namespace net {                             // Transport für WebPad, Protokoll liegt im Core (M6)
@@ -561,6 +606,7 @@ namespace net {                             // Transport für WebPad, Protokoll 
 Hinweise:
 - `input::poll` liefert nur Hardware-Geräte. WebPad-Geräte erzeugt der Core aus dem Protokoll und speist sie in denselben Slot-Manager. Die HAL stellt für das WebPad nur den Transport bereit (`net`), das Protokoll ist plattformunabhängig im Core.
 - `net` (M6): statt der ursprünglich geplanten Callbacks legt die Plattform Ereignisse (Verbindung auf, Nachricht, Verbindung zu) in eine gesperrte Warteschlange, die der Core einmal pro Tick mit `poll()` leert. So bleibt der Core single-threaded. Nachrichten über 32 Byte verwirft die Plattform. Captive Portal ist Teil von `start()` statt eigener Funktion.
+- `audio` (M5): statt `init()` und blockierendem `write()` aus einem Mixer-Task des Core ruft die Plattform `render()` aus ihrem eigenen Audio-Thread (PC: SDL-Audio-Callback; ESP: der DAC-Task `pd_audio` auf Kern 0). So braucht der Core keine Threads. `render()` blockiert nicht und allokiert nicht. Liefert `start()` false, bleibt alles stumm und `Audio::play()` gibt -1 zurück.
 - UART-Protokoll zum xmega: Abschnitt 1.2. Es bestimmt nur die ESP-Implementierung von `input` und `power`.
 - ESP32: `input::poll` liefert ein Gerät `Builtin` "KONSOLE", verbunden, solange Pakete kommen.
   `power::read().shutdownPending` = Power-Bit, aber erst nachdem die Taste nach dem Einschalten
@@ -592,6 +638,8 @@ Umgesetzt (M4): Hauptliste im Spiel WEITER, BEENDEN, SPIELER, PROFILE, REKORDE, 
 - **REKORDE:** Links/Rechts Spiel (nur mit `scoreMode`), vorgewählt das zuletzt gestartete, vier Einträge sichtbar, Hoch/Runter blättert, X setzt nach Rückfrage zurück. Platznummern (0.9): 1 Gold (255, 210, 0), 2 Silber (das bisherige Grau 60, 60, 60), 3 Bronze (180, 90, 30) **[Annahme]**, ab 4 im Rahmenblau (50, 50, 110).
 
 Umgesetzt (M6): Menüpunkt **WEBPAD** zwischen REKORDE und HELL (grüner Punkt, wenn an). Die Seite zeigt "AN n" (verbundene Handys) und am ESP SSID, Passwort und 192.168.77.1, am PC IP und Port. A schaltet ein/aus (gespeichert, gilt auch nach Neustart), X erzeugt nach Bestätigung ("NEUES PW?", A ja, B nein, wie beim Löschen eines Profils) ein neues WLAN-Passwort (Access Point startet neu), B zurück. Scheitert der Start, steht dort "NETZ FEHLER".
+
+Umgesetzt (M5): Menüpunkt **TON** (englisch VOL) zwischen HELL und der Sprache, nur wenn es eine Tonausgabe gibt (seit 0.16 auch am ESP). Balken wie bei HELL, stumm zeigt "AUS"/"OFF". Links/Rechts Stufe (hebt stumm auf), A schaltet stumm, danach jeweils ein Probeton. Gespeichert beim Schließen des Menüs.
 
 Gesamtumfang:
 - Nur im Spiel: **Weiter**, **Spiel beenden**
@@ -709,7 +757,7 @@ Konsole → Client:
 
 | Kern | Aufgaben |
 |---|---|
-| 0 | WLAN-Stack, HTTP/WebSocket, UART-Empfang (`pd_link`, Prio 6), Audio-Mixer |
+| 0 | WLAN-Stack, HTTP/WebSocket, UART-Empfang (`pd_link`, Prio 6), Audio (`pd_audio`, Prio 7: ruft `render()` und schreibt in die DAC-DMA, seit 0.16) |
 | 1 | OS-Hauptschleife `pd_main` (Prio 5): Snapshot → `tick()` → `present()` |
 
 HUB75-DMA läuft ohne CPU-Last. Datenaustausch zwischen den Kernen nur über kleine gesperrte Puffer (Input-Zustand, Audio-Queue).
@@ -772,6 +820,7 @@ Gnadenfrist von 1,5 s (Abschnitt 1.2), damit ist Punkt 4 erledigt.
 - **Zweites Tastaturlayout** als eigener Spieler (Pfeile vs. WASD), dazu SDL-Gamepads und Rumble. Umgesetzt (M4): Layout 1 liegt dafür auf der rechten Tastaturhälfte (Tabelle unten), Layout 2 links. Beide sind Geräte vom Typ `Keyboard` (ID 1 und 2); Layout 2 tritt wie ein Gamepad per A bei.
 - **SDL-Gamepads (M4):** bis 6, Hotplug. Belegung nach Position wie am Nintendo-Pad **[Annahme]**: rechte Aktionstaste = A, untere = B, obere = X, linke = Y; Schultertasten und Trigger (> 50 %) = L/R, Back = Select. Sticks mit Totzone **[Annahme]** ca. 25 %. Geräte-ID aus GUID und Seriennummer (bei gleichen Pads ohne Seriennummer zusätzlich die Reihenfolge), damit derselbe Controller seinen Slot zurückbekommt. Rumble über `SDL_RumbleGamepad`. Im Headless- und Fuzz-Modus gibt es nur Tastatur 1.
 - **Headless-Modus:** `--headless --ticks N --out frame.png`, für Smoke-Tests in CI. Ohne Fenster läuft eine virtuelle Uhr (so schnell wie möglich); die Tick-Messung ist dort ohne Aussage. `--fuzz-input <seed>` erzeugt zufällige Eingaben auf Slot 0; mit `--fuzz-players <n>` (1-4) kommen n-1 Zufalls-Gamepads dazu, die per A beitreten (ohne Start/Select). CTest startet jedes Spiel und den Launcher so, Snake zusätzlich mit 4 Spielern; ein Test scheitert bei `[ERROR]` oder einer Heap-Warnung.
+- **Ton (M5):** Ausgabe über einen SDL3-Audiostream (S16, mono, 22 050 Hz, Gerätepuffer 512 Samples), SDL wandelt auf die Geräterate. `--mute` schaltet den Ton für den Lauf ab; ohne Audiogerät läuft der Simulator stumm weiter (Warnung im Log). Headless gibt es keinen Ton, außer mit `--wav <datei>`: dann werden die Samples passend zur (virtuellen) Uhr in eine WAV-Datei geschrieben, auch mit Fenster statt Lautsprecher. CTest `smoke_audio` nimmt so Snake mit 4 Zufallsspielern auf.
 - **WebPad (M6):** einschalten im Systemmenü oder mit `--webpad` (nur dieser Lauf). Das Handy öffnet `http://<PC-IP>:8080/` im selben Netz; Port per `--webpad-port`. `--webpad` funktioniert auch headless, dann mit echter Uhr statt virtueller (Ende-zu-Ende-Tests mit einem WebSocket-Client).
 - **Heap-Hook:** meldet `operator new` während Spielcode läuft. Aufrufe des Spiels in OS-Dienste (Storage, Rumble) sind ausgenommen, weil dort allokiert werden darf.
 - Hänger: Warnung im Log nach 5 s. Absturz: normaler Prozess-Crash mit Debugger.
@@ -863,7 +912,7 @@ pixeldeck/
 | **M2 Spiele + Launcher** | Launcher, Systemmenü (Weiter/Beenden/Helligkeit), Storage, Asset-Konverter, Headless-Smoke-Test, Snake, Pong, Fallblock-Spiel |
 | **M3 ESP32** | IDF-Projekt, HAL für Display/Time/Storage/Log/Random, Input und Power über den xmega-Link, Watchdog und Crash-Meldung, Dev-Kanal |
 | **M4 Mehrspieler + Profile** | Slot-Manager, Join, Lobby, Profile, Highscores, SDL-Gamepads, zweites Tastaturlayout |
-| **M5 Audio** | Synth, Sfx-API, SDL-Ausgabe; ESP-Ausgabe erst mit Hardware |
+| **M5 Audio** | Synth, Sfx-API, SDL-Ausgabe; ESP-Ausgabe über die internen DACs (umgesetzt nach M6, 0.15; ESP 0.16) |
 | **M6 WebPad** | AP, Captive Portal, WebSocket-Protokoll, Controller-Seite, Rumble, auch am PC (umgesetzt vor M5) |
 
 Startspiele (eigene Designs, keine Nachbildungen bestehender Spiele):
@@ -884,7 +933,7 @@ Startspiele (eigene Designs, keine Nachbildungen bestehender Spiele):
 1. ~~UART-Protokoll zum zweiten µC~~ dokumentiert in 1.2, Paketrate und Gnadenfrist in M3 umgesetzt. Offen bleibt die Stick-Kalibrierung
 2. RAM gemessen (14.1): genug Reserve; `PD_ARENA_SIZE` in M6 auf 32 KB halbiert (16), `PD_MAIN_STACK_SIZE` (16 KB) bleibt vorerst, Stack könnte auf 8 KB sinken. NVS-Partition 128 KB
 3. Tick-Dauer gemessen (14.1): unter 0,5 ms. Die PC-Warnschwelle von 1666 µs bleibt
-4. Audio-Hardware (I2S-DAC oder interner DAC)
+4. Audio-Hardware: entschieden für interne DACs an Klasse-D-Verstärker, Firmware vorbereitet (1.3). Offen: Verstärkertyp (Differenzeingang? Freigabe-Pin?), Test am Gerät, Lautstärkestufen
 5. ~~Fonts erstellen bzw. lizenzkonforme Quelle wählen~~ erledigt in M1 (selbst gepixelt)
 6. ~~QR-Code-Lesbarkeit auf der Matrix testen~~ umgesetzt (12.2), mit Handykamera lesbar
 7. ~~WLAN-Passwortschema für das WebPad~~ **[Annahme]** in M6: WPA2, 8 zufällige Ziffern pro Gerät (13.1); bestätigen
@@ -897,4 +946,4 @@ Startspiele (eigene Designs, keine Nachbildungen bestehender Spiele):
 14. ~~Am ESP sind Slots 1-3 bis zum WebPad (M6) nicht erreichbar~~ mit dem WebPad erreichbar
 15. WebPad mit echten Handys prüfen (M6 nur mit WebSocket-Client am PC und AP-Sichtbarkeit am Gerät getestet): Captive Portal auf Android und iOS (öffnet sich die Seite, bleiben `localStorage` und WebSocket im Portal-Browser erhalten?), Vibration, Multitouch, Latenz, Heap mit 4 Handys. Test mit zwei Handys (M6, nach dem Socket-Fix): beide gleichzeitig verbunden und beigetreten, Captive Portal öffnete sich auf iOS (`hotspot-detect.html`) und Android (`generate_204`). Tokens bleiben pro Browser erhalten, aber Portal-Browser und normaler Browser desselben Handys haben getrennte Speicher, also zwei Geräte-IDs und getrennte Profilwahl. Aussetzer von 1-2 s mit zwei Handys: ein Teil kam von einem zweiten, im Hintergrund gedrosselten Browser desselben Handys (Portal-Fenster, 1 Nachricht/s), dazu Lücken von 300-600 ms bei knappem Heap (4,9 KB). Nach Socket-Fix, TCP_NODELAY und Puffer-Tuning im Test mit zwei Handys keine Aussetzer mehr bemerkt; Diagnose bleibt vorerst drin. iOS: das Captive-Portal-Fenster dreht nicht ins Querformat, in Safari geht es; die Seite zeigt hochkant einen Hinweis dazu
 16. RAM mit WLAN knapp: mit zwei echten Handys fiel der Heap vor dem Puffer-Tuning auf 4,9 KB, mit 3 simulierten danach auf 11 KB. Umgesetzt: `PD_ARENA_SIZE` von 64 auf 32 KB (Spiele brauchen bisher max. 1,3 KB)
-17. M5 Audio steht noch aus (M6 wurde vorgezogen); `Audio::play` ist weiter ein No-Op
+17. ~~M5 Audio steht noch aus~~ umgesetzt in 0.15 (10); ESP-Ausgabe vorbereitet in 0.16 (4); offen bleibt das Abstimmen der Effekte und Lautstärkestufen nach Gehör

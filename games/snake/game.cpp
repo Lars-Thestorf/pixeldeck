@@ -63,8 +63,8 @@ constexpr Rgb fromRgb565(uint16_t c) {
 
 constexpr Sfx kEat{Wave::Square, 600, 900, 60, 180, 64, 0, 20};
 constexpr Sfx kPower{Wave::Square, 400, 1200, 120, 180, 96, 0, 30};
-constexpr Sfx kBomb{Wave::Noise, 900, 50, 350, 255, 0, 0, 200};
-constexpr Sfx kDie{Wave::Noise, 400, 80, 400, 220, 0, 0, 150};
+constexpr Sfx kBomb{Wave::Noise, 8000, 200, 350, 255, 0, 0, 200};
+constexpr Sfx kDie{Wave::Noise, 3000, 300, 400, 220, 0, 0, 150};
 
 enum class Mode : uint8_t { Classic, Power };
 

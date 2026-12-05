@@ -12,6 +12,7 @@
 #include "qrcode.h"
 #include "runtime_impl.h"
 #include "score_table.h"
+#include "synth.h"
 
 namespace pd::os {
 
@@ -63,6 +64,13 @@ bool hasScores(const GameMeta& m) { return m.scoreMode != ScoreMode::None; }
 const char* scoreName(const ScoreEntry& e) { return e.profileId == kGuest ? tr("GUEST", "GAST") : e.name; }
 
 const char* yesNo() { return tr("A YES  B NO", "A JA  B NEIN"); }
+
+// Töne der Oberfläche (SPEC 10) [Annahme], leise, damit sie nicht nerven
+constexpr Sfx kSfxMove{Wave::Square, 1320, 1320, 18, 70, 64, 0, 6};
+constexpr Sfx kSfxOk{Wave::Square, 880, 1320, 60, 110, 128, 0, 20};
+constexpr Sfx kSfxBack{Wave::Square, 1100, 700, 60, 100, 128, 0, 20};
+constexpr Sfx kSfxStart{Wave::Square, 523, 1568, 180, 120, 96, 5, 60};
+constexpr Sfx kSfxVolume{Wave::Triangle, 880, 880, 120, 255, 128, 5, 40};
 }  // namespace
 
 void deviceLabel(const InputSystem& is, uint32_t deviceId, hal::input::DeviceType type, char* out,
@@ -105,7 +113,10 @@ void Launcher::tick(Context& ctx) {
   Input& in = ctx.input;
   g.clear();
 
-  if (in.pressed(Button::Start)) rt_.requestMenu(true);
+  if (in.pressed(Button::Start)) {
+    rt_.requestMenu(true);
+    ctx.audio.play(kSfxOk);
+  }
 
   // Statuszeile: WebPad, Akku, belegte Slots als farbige Punkte
   if (recFor_ >= 0 && recLang_ != g_lang) recFor_ = -1;  // Gastname nach Sprachwechsel
@@ -136,9 +147,12 @@ void Launcher::tick(Context& ctx) {
     return;
   }
 
-  if (in.pressed(Button::Left)) { sel_ = (sel_ + n - 1) % n; slide_ = -20; }
-  if (in.pressed(Button::Right)) { sel_ = (sel_ + 1) % n; slide_ = 20; }
-  if (in.pressed(Button::A)) rt_.requestStart(&game(size_t(sel_)));
+  if (in.pressed(Button::Left)) { sel_ = (sel_ + n - 1) % n; slide_ = -20; ctx.audio.play(kSfxMove); }
+  if (in.pressed(Button::Right)) { sel_ = (sel_ + 1) % n; slide_ = 20; ctx.audio.play(kSfxMove); }
+  if (in.pressed(Button::A)) {
+    rt_.requestStart(&game(size_t(sel_)));
+    ctx.audio.play(kSfxStart);
+  }
 
   char buf[24];
   std::snprintf(buf, sizeof buf, "%d/%d", sel_ + 1, n);
@@ -224,6 +238,7 @@ void SystemMenu::enter(bool inGame) {
   items_[count_++] = Item::Scores;
   items_[count_++] = Item::WebPad;
   items_[count_++] = Item::Brightness;
+  if (synth::running()) items_[count_++] = Item::Volume;  // ohne Tonausgabe (ESP) kein TON
   items_[count_++] = Item::Language;
   if (!inGame) items_[count_++] = Item::Back;
   sel_ = 0;
@@ -252,21 +267,35 @@ void SystemMenu::tickMain(Context& ctx) {
   Gfx& g = ctx.gfx;
   Input& in = ctx.input;
 
-  if (in.pressed(Button::Up)) sel_ = (sel_ + count_ - 1) % count_;
-  if (in.pressed(Button::Down)) sel_ = (sel_ + 1) % count_;
+  if (in.pressed(Button::Up)) { sel_ = (sel_ + count_ - 1) % count_; ctx.audio.play(kSfxMove); }
+  if (in.pressed(Button::Down)) { sel_ = (sel_ + 1) % count_; ctx.audio.play(kSfxMove); }
   const Item cur = items_[sel_];
-  if (in.pressed(Button::B)) rt_.requestMenu(false);
+  if (in.pressed(Button::B)) {
+    rt_.requestMenu(false);
+    ctx.audio.play(kSfxBack);
+  }
 
   if (cur == Item::Brightness) {
     int lvl = rt_.settings().brightnessLevel;
     if (in.pressed(Button::Left)) rt_.setBrightnessLevel(lvl - 1);
     if (in.pressed(Button::Right)) rt_.setBrightnessLevel(lvl + 1);
     if (in.pressed(Button::A)) rt_.setBrightnessLevel((lvl + 1) % kBrightnessLevels);
+  } else if (cur == Item::Volume) {
+    // Links/Rechts Stufe (hebt Stumm auf), A schaltet stumm; Probeton nach jeder Änderung
+    const Settings& st = rt_.settings();
+    const int lvl = st.volumeLevel;
+    bool changed = true;
+    if (in.pressed(Button::Left)) rt_.setVolume(lvl - 1, false);
+    else if (in.pressed(Button::Right)) rt_.setVolume(lvl + 1, false);
+    else if (in.pressed(Button::A)) rt_.setVolume(lvl, !st.muted);
+    else changed = false;
+    if (changed) ctx.audio.play(kSfxVolume);
   } else if (cur == Item::Language) {
     // nur zwei Sprachen: Links, Rechts und A schalten um
     if (in.pressed(Button::Left) || in.pressed(Button::Right) || in.pressed(Button::A))
       rt_.setLang(g_lang == Lang::De ? Lang::En : Lang::De);
   } else if (in.pressed(Button::A)) {
+    ctx.audio.play(cur == Item::Resume || cur == Item::Back ? kSfxBack : kSfxOk);
     switch (cur) {
       case Item::Resume:
       case Item::Back: rt_.requestMenu(false); break;
@@ -316,6 +345,19 @@ void SystemMenu::tickMain(Context& ctx) {
         g.text(14, y, "WEBPAD", c, Font::Large);
         if (rt_.webpad().running()) g.fillRect(52, y + 2, 3, 3, rgb(60, 200, 60));
         break;
+      case Item::Volume: {
+        g.text(14, y, tr("VOL", "TON"), c, Font::Large);
+        const Settings& st = rt_.settings();
+        if (st.muted) {
+          g.text(41, y + 1, tr("OFF", "AUS"), c);
+          break;
+        }
+        for (int b = 0; b < kVolumeLevels; ++b) {
+          const int h = 1 + b * 6 / (kVolumeLevels - 1);
+          g.vline(40 + 2 * b, y + 7 - h, h, b <= st.volumeLevel ? c : DIM);
+        }
+        break;
+      }
       case Item::Brightness: {
         g.text(14, y, tr("LED", "HELL"), c, Font::Large);
         const int lvl = rt_.settings().brightnessLevel;

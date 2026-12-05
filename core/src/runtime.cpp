@@ -14,6 +14,7 @@
 #include "lang_impl.h"
 #include "runtime_impl.h"
 #include "score_table.h"
+#include "synth.h"
 
 namespace pd::os {
 
@@ -160,6 +161,14 @@ void Runtime::setBrightnessLevel(int level) {
   hal::display::setBrightness(kBrightnessSteps[level]);
 }
 
+void Runtime::setVolume(int level, bool muted) {
+  if (level < 0) level = 0;
+  if (level >= kVolumeLevels) level = kVolumeLevels - 1;
+  settings_.volumeLevel = uint8_t(level);
+  settings_.muted = muted ? 1 : 0;
+  synth::setGain(muted ? 0 : kVolumeSteps[level]);
+}
+
 void Runtime::startGame(const GameInfo& info) {
   const GameMeta& meta = info.meta;
   arena_.reset();
@@ -206,6 +215,7 @@ void Runtime::endGame() {
     game_->~Game();
   }
   game_ = nullptr;
+  audio_.stop(Audio::ANY);  // Effekte des Spiels nicht in den Launcher tragen
   hal::app::setActivity(nullptr);
   const char* id = info_->meta.id;
   const size_t peak = arena_.peak(), cap = arena_.capacity();
@@ -228,6 +238,7 @@ void Runtime::openMenu() {
   if (menuOpen_) return;
   menuOpen_ = true;
   menuCooldown_ = kMenuCooldownTicks;
+  audio_.stop(Audio::ANY);  // Spiel ist eingefroren, sein Ton auch
   dim(gfx_);
   menu_.enter(game_ != nullptr);
 }
@@ -572,6 +583,8 @@ int Runtime::run(const RunOptions& opts) {
   pickSlot_ = -1;
   overlayTicks_ = 0;
   setBrightnessLevel(settings_.brightnessLevel);
+  setVolume(settings_.volumeLevel, settings_.muted);
+  if (!synth::start()) logf(LogLevel::Info, "Keine Tonausgabe");
   webpad_.reset();
   if (settings_.webpadOn || opts.webpad) webpad_.start();  // scheitert es, bleibt die Einstellung
   shuttingDown_ = false;
@@ -655,6 +668,7 @@ int Runtime::run(const RunOptions& opts) {
     endGame();
   }
   webpad_.stop();
+  synth::stop();
   saveSettings(settings_);
   return 0;
 }

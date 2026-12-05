@@ -10,8 +10,9 @@ namespace pd::os {
 
 namespace {
 // Ältere Versionen sind Präfixe der aktuellen: Version 1 (bis M5) endet vor webpadOn,
-// Version 2 (M6) vor lang. Neue Felder bekommen beim Laden ihre Vorgabe.
-constexpr size_t kOldSize[] = {0, offsetof(Settings, webpadOn), offsetof(Settings, lang)};
+// Version 2 (M6) vor lang, Version 3 vor volumeLevel. Neue Felder bekommen beim Laden ihre Vorgabe.
+constexpr size_t kOldSize[] = {0, offsetof(Settings, webpadOn), offsetof(Settings, lang),
+                               offsetof(Settings, volumeLevel)};
 constexpr uint8_t kOldVersions = uint8_t(sizeof kOldSize / sizeof kOldSize[0]);
 
 bool validAp(const Settings& s) {
@@ -42,6 +43,8 @@ bool loadSettings(Settings& s) {
   tmp.lastGame[sizeof tmp.lastGame - 1] = 0;
   tmp.webpadOn = tmp.webpadOn ? 1 : 0;
   if (tmp.lang >= kLangCount) tmp.lang = 0;
+  if (tmp.volumeLevel >= kVolumeLevels) tmp.volumeLevel = Settings{}.volumeLevel;
+  tmp.muted = tmp.muted ? 1 : 0;
   if (!validAp(tmp)) {
     tmp.apSuffix[0] = 0;
     tmp.apPass[0] = 0;

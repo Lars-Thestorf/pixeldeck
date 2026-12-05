@@ -24,7 +24,7 @@ add_library(pd_core STATIC
   src/score_table.cpp
   src/settings.cpp
   src/storage.cpp
-  src/stubs.cpp
+  src/synth.cpp
   src/webpad.cpp
   ${PD_WEBPAD_PAGE}
 )

@@ -24,6 +24,8 @@ void usage() {
       "  --data-dir <pfad>   Ablage für Spielstände/Einstellungen (Standard ~/.pixeldeck)\n"
       "  --webpad            WebPad sofort einschalten (sonst im Systemmenü); headless in Echtzeit\n"
       "  --webpad-port <n>   Port des WebPads (Standard 8080, 0 = aus)\n"
+      "  --mute              ohne Ton\n"
+      "  --wav <datei.wav>   Ton in eine WAV-Datei statt auf den Lautsprecher (auch headless)\n"
       "  --list              registrierte Spiele auflisten\n"
       "  --help              diese Hilfe\n\n"
       "Tastatur 1 (Slot 0, rechte Hälfte): Pfeile D-Pad, ; . O K = A B X Y, I/P = L/R,\n"
@@ -91,6 +93,10 @@ int main(int argc, char** argv) {
       opts.webpad = true; pd::pc::config().webpadForce = true;
     } else if (!std::strcmp(a, "--webpad-port") && parseU32(v, n) && n <= 65535) {
       pd::pc::config().webpadPort = int(n); ++i;
+    } else if (!std::strcmp(a, "--mute")) {
+      pd::pc::config().audio = false;
+    } else if (!std::strcmp(a, "--wav") && v) {
+      pd::pc::config().wavPath = v; ++i;
     } else if (!std::strcmp(a, "--tick-warn-us") && parseU32(v, n)) {
       opts.tickWarnUs = n; ++i;
     } else {

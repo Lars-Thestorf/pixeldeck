@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "pd/hal/app.h"
+#include "pd/hal/audio.h"
 #include "pd/hal/input.h"
 #include "pd/hal/net.h"
 #include "pd/hal/power.h"
@@ -36,6 +37,10 @@ extern std::vector<NetMsg> netOut;
 void netOpen(pd::hal::net::ClientId c);
 void netClose(pd::hal::net::ClientId c);
 void netMsg(pd::hal::net::ClientId c, std::vector<uint8_t> d);
+// Ton: start() gelingt, wenn audioOk; der Test ruft audioRender selbst auf
+extern bool audioOk;
+extern void (*audioRender)(int16_t*, size_t);
+extern uint32_t audioRate;
 void reset();                          // ohne Speicher
 void clearStorage();
 }  // namespace testhal

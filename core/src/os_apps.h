@@ -56,7 +56,7 @@ public:
   void enter(bool inGame);
   void tick(Context& ctx) override;
 
-  enum class Item : uint8_t { Resume, Quit, Players, Profiles, Scores, WebPad, Brightness, Language, Back };
+  enum class Item : uint8_t { Resume, Quit, Players, Profiles, Scores, WebPad, Brightness, Volume, Language, Back };
   enum class Page : uint8_t { Main, Players, Profiles, Edit, Scores, WebPad, WebPadQr };
 
 private:
@@ -73,7 +73,7 @@ private:
 
   Runtime& rt_;
   Page page_ = Page::Main;
-  Item items_[9] = {};
+  Item items_[10] = {};
   int count_ = 0;
   int sel_ = 0;
 
