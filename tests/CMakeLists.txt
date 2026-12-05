@@ -25,12 +25,15 @@ add_executable(pd_tests
   test_registry.cpp
   test_webpad.cpp
   test_audio.cpp
+  test_sprung.cpp
+  ${PROJECT_SOURCE_DIR}/games/sprung/levels.cpp
 )
 set_source_files_properties(test_game.cpp PROPERTIES COMPILE_DEFINITIONS PD_GAME_SYMBOL=testgame)
 set_source_files_properties(test_game_duo.cpp PROPERTIES COMPILE_DEFINITIONS PD_GAME_SYMBOL=duo)
 target_include_directories(pd_tests PRIVATE
   ${CMAKE_BINARY_DIR}/_deps/doctest/doctest
-  ${PROJECT_SOURCE_DIR}/core/src)
+  ${PROJECT_SOURCE_DIR}/core/src
+  ${PROJECT_SOURCE_DIR}/games/sprung)
 target_link_libraries(pd_tests PRIVATE pd_core)
 add_test(NAME pd_tests COMMAND pd_tests)
 

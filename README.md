@@ -108,6 +108,7 @@ Weitere Befehle: `stick <lx> <ly> <rx> <ry> [ms]`, `hang` (Watchdog-Test), `cras
 | `bloecke` | BLOCKS/BLOECKE: Fallblock-Spiel mit Vierersteinen, 1-2P (je ein Feld), Startstufe 0-9, Highscore, Spielstand allein; portiert aus larsledmatrix |
 | `kisten` | CRATES/KISTEN: Kisten auf Ziele schieben, 1P, 883 Level in 7 Sammlungen, Undo, Fortschritt wird gespeichert; portiert aus larsledmatrix |
 | `snake` | Schlange, 1-4P; Modus KLASSIK (allein mit Highscore) oder POWER (Powerups: langsamer, schneller, unverwundbar, unsichtbar); ab 2P gewinnt, wer übrig bleibt |
+| `sprung` | LEAP/SPRUNG: Auto-Runner, 1P, drei Level mit Fortschritt in Prozent, Übungsmodus mit Checkpoints, Endlos-Modus mit Highscore, Musik |
 | `stapel` | Fallblock-Spiel mit Farbreihen, 1P, Spielstand |
 | `tennis` | Schläger und Ball, 1-2P (CPU als Gegner, zweiter Spieler per Join) |
 | `testbild` | Testseiten für Eingabe, Fonts, Grafik, Sprites, Ton |
