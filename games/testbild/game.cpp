@@ -1,5 +1,5 @@
 // Testbild: Testspiel für M1. Prüft Eingabe, beide Fonts, Zeichenfunktionen,
-// Sprites (Animation, Spiegeln), Arena (ctx.alloc), PRNG und Ton (M5).
+// Sprites (Animation, Spiegeln), Arena (ctx.alloc), PRNG, Ton (M5) und Scroll-Test.
 // L/R wechselt die Seite.
 #include <cmath>
 #include <cstdio>
@@ -40,7 +40,8 @@ public:
       case 1: pageFonts(ctx); break;
       case 2: pageShapes(ctx); break;
       case 3: pageSprite(ctx); break;
-      default: pageSound(ctx); break;
+      case 4: pageSound(ctx); break;
+      default: pageScroll(ctx); break;
     }
     for (int i = 0; i < PAGES; ++i) g.pixel(Gfx::W - 2 * PAGES + 2 * i + 1, Gfx::H - 1, i == page_ ? color::WHITE : DIM);
   }
@@ -48,7 +49,7 @@ public:
   void onShutdown(Context& ctx) override { ctx.log("beendet nach %u Ticks", unsigned(ctx.tick())); }
 
 private:
-  static constexpr int PAGES = 5;
+  static constexpr int PAGES = 6;
   static constexpr int NP = 48;
   struct Particle { int16_t x, y, vx, vy; uint8_t life; uint16_t c; };  // 1/16 px
 
@@ -211,6 +212,35 @@ private:
       g.fillRect(1 + ch * 8, 26, 6, 3, ctx.audio.busy(ch) ? kCh[ch] : DIM);
   }
 
+  // Seite 6: senkrechte Linien über die volle Höhe scrollen von selbst, um Artefakte des
+  // 1/16-Scans an der Naht Zeile 15/16 zu sehen. Hoch/Runter Tempo (1/16 px pro Tick),
+  // A Pause, B Richtung, X dünne Linien oder breite Säulen. Tempo wird kurz eingeblendet.
+  void pageScroll(Context& ctx) {
+    Gfx& g = ctx.gfx;
+    Player& p = ctx.input.player(0);
+    if (p.pressed(Button::Up) && scrollSpeed_ < 64) { ++scrollSpeed_; showSpeed_ = 90; }
+    if (p.pressed(Button::Down) && scrollSpeed_ > 1) { --scrollSpeed_; showSpeed_ = 90; }
+    if (p.pressed(Button::A)) { scrollPaused_ = !scrollPaused_; showSpeed_ = 90; }
+    if (p.pressed(Button::B)) scrollDir_ = -scrollDir_;
+    if (p.pressed(Button::X)) scrollWide_ = !scrollWide_;
+    if (!scrollPaused_) scrollPos_ += scrollDir_ * scrollSpeed_;
+
+    const int period = 16, off = ((scrollPos_ >> 4) % period + period) % period;
+    const int w = scrollWide_ ? 4 : 1;
+    for (int x = off - period; x < Gfx::W; x += period)
+      g.fillRect(x, 0, w, Gfx::H, color::WHITE);
+
+    if (showSpeed_) {
+      --showSpeed_;
+      char buf[16];
+      if (scrollPaused_) std::snprintf(buf, sizeof buf, "PAUSE");
+      else std::snprintf(buf, sizeof buf, "%d/16 PX", scrollSpeed_);
+      const int tw = g.textWidth(buf);
+      g.fillRect(0, 0, tw + 2, 7, color::BLACK);
+      g.text(1, 1, buf, color::YELLOW);
+    }
+  }
+
   void spawn(Context& ctx, int x, int y) {
     for (int n = 0; n < 2; ++n) {
       for (int i = 0; i < NP; ++i) {
@@ -234,6 +264,8 @@ private:
   bool large_ = false;
   int sx_ = 28 * 16, sy_ = 14 * 16;
   uint8_t flip_ = 0;
+  int scrollPos_ = 0, scrollSpeed_ = 12, scrollDir_ = 1, showSpeed_ = 90;  // Seite 6
+  bool scrollPaused_ = false, scrollWide_ = false;
   Particle* parts_ = nullptr;
 };
 

@@ -21,11 +21,16 @@
 #define PD_PANEL_20MHZ 1
 #endif
 // Mindest-Refresh für die Lib. Reicht er nicht, legt sie untere Bitebenen zusammen
-// (lsbMsbTransitionBit), das kostet Abstufung in dunklen Tönen. 240 ergibt bei 20 MHz
-// dieselbe Bitaufteilung wie bei 10 MHz (Transition-Bit 1) mit ca. 275 Hz; 480 ergibt
-// Transition-Bit 2 (Bits 0-2 gleich gewichtet) mit ca. 500 Hz.
+// (lsbMsbTransitionBit), das kostet Abstufung in dunklen Tönen. Die Refresh-Schätzung der
+// Lib ist etwa doppelt zu hoch: Jeder Zusatzdurchlauf läuft bis zum MSB durch. Aus der
+// DMA-Kette gezählt (64 Takte je Bitebene, 16 Zeilen, 20 MHz):
+//   240: Transition-Bit 1, Gewichte 1,1,2,..,64, 128 Ebenen/Zeile, ca. 150 Hz
+//   480: Transition-Bit 2, Gewichte 1,1,1,2,..,32, 65 Ebenen/Zeile, ca. 300 Hz
+// Bei 1/16-Scan leuchtet Zeile 15 fast einen ganzen Durchlauf nach Zeile 16. Beim Scrollen
+// knicken senkrechte Kanten deshalb an der Panelmitte ein (TESTBILD Seite 6). 480 halbiert
+// den Knick, sichtbar besser; die gröbere Abstufung im Dunkeln ist am Gerät akzeptiert.
 #ifndef PD_PANEL_MIN_REFRESH
-#define PD_PANEL_MIN_REFRESH 240
+#define PD_PANEL_MIN_REFRESH 480
 #endif
 
 namespace {
