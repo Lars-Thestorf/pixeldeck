@@ -442,6 +442,10 @@ void EVENT_USB_Device_ControlRequest(void)
 							//DebugSendText("ESP flashing\r\n");
 						} else {
 							injecting_allowed = true;
+							// esptool setzt nach dem Flashen (hard_reset) die Baudrate nicht
+							// zurück; ohne anschließenden Monitor bliebe die UART auf der
+							// Flash-Rate (460800) und der ESP sähe keine Statuspakete.
+							UartSetBaud(115200);
 							//DebugSendText("ESP reset\r\n");
 							sw_ringbuffer_flush(&inject_message_uart_sw_ringbuffer);
 							sw_ringbuffer_flush(&inject_message_usb_sw_ringbuffer);

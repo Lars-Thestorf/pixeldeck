@@ -60,6 +60,10 @@ In M3 geändert: fester Sendetakt und Power-Taste (siehe unten); Protokoll unver
 - Link gilt nach **[Annahme]** 500 ms ohne gültiges Paket als getrennt.
 - DTR/RTS des USB-Hosts steuern über den xmega BOOT/EN des ESP. Linux setzt beim Öffnen des
   Ports beide Leitungen, jedes Öffnen startet den ESP also neu.
+- Fällt RTS bei gesetztem DTR, schaltet der xmega in den Flash-Modus: keine Statuspakete, UART-Baudrate
+  folgt dem Host (esptool: 460800). Fällt RTS ohne DTR (normaler Reset, auch esptool `hard_reset`),
+  gehen die Pakete wieder an und die UART zurück auf 115200. Vorher blieb sie nach `idf.py flash`
+  ohne `monitor` auf 460800 und der ESP sah keine Pakete.
 
 Power-Taste: Solange die Taste gedrückt ist, hält die Hardware die Versorgung; sonst hält sie der
 xmega über `KEEPALIVE`. Ablauf seit M3 (Polling im 200-Hz-Takt, kein Pin-Interrupt mehr):
