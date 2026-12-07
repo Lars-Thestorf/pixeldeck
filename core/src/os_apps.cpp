@@ -279,16 +279,23 @@ void SystemMenu::tickMain(Context& ctx) {
     int lvl = rt_.settings().brightnessLevel;
     if (in.pressed(Button::Left)) rt_.setBrightnessLevel(lvl - 1);
     if (in.pressed(Button::Right)) rt_.setBrightnessLevel(lvl + 1);
-    if (in.pressed(Button::A)) rt_.setBrightnessLevel((lvl + 1) % kBrightnessLevels);
   } else if (cur == Item::Volume) {
-    // Links/Rechts Stufe (hebt Stumm auf), A schaltet stumm; Probeton nach jeder Änderung
+    // Links/Rechts Stufe, "stumm" liegt links unter der leisesten Stufe; Rechts aus Stumm kehrt
+    // zur gemerkten Stufe zurück. A schaltet stumm um. Probeton nach jeder Änderung.
     const Settings& st = rt_.settings();
     const int lvl = st.volumeLevel;
     bool changed = true;
-    if (in.pressed(Button::Left)) rt_.setVolume(lvl - 1, false);
-    else if (in.pressed(Button::Right)) rt_.setVolume(lvl + 1, false);
-    else if (in.pressed(Button::A)) rt_.setVolume(lvl, !st.muted);
-    else changed = false;
+    if (in.pressed(Button::Left)) {
+      if (st.muted) changed = false;
+      else if (lvl == 0) rt_.setVolume(lvl, true);
+      else rt_.setVolume(lvl - 1, false);
+    } else if (in.pressed(Button::Right)) {
+      rt_.setVolume(st.muted ? lvl : lvl + 1, false);
+    } else if (in.pressed(Button::A)) {
+      rt_.setVolume(lvl, !st.muted);
+    } else {
+      changed = false;
+    }
     if (changed) ctx.audio.play(kSfxVolume);
   } else if (cur == Item::Language) {
     // nur zwei Sprachen: Links, Rechts und A schalten um
@@ -349,12 +356,12 @@ void SystemMenu::tickMain(Context& ctx) {
         g.text(14, y, tr("VOL", "TON"), c, Font::Large);
         const Settings& st = rt_.settings();
         if (st.muted) {
-          g.text(41, y + 1, tr("OFF", "AUS"), c);
+          g.text(43, y + 1, tr("OFF", "AUS"), c);
           break;
         }
         for (int b = 0; b < kVolumeLevels; ++b) {
           const int h = 1 + b * 6 / (kVolumeLevels - 1);
-          g.vline(40 + 2 * b, y + 7 - h, h, b <= st.volumeLevel ? c : DIM);
+          g.vline(42 + 2 * b, y + 7 - h, h, b <= st.volumeLevel ? c : DIM);
         }
         break;
       }
@@ -363,7 +370,7 @@ void SystemMenu::tickMain(Context& ctx) {
         const int lvl = rt_.settings().brightnessLevel;
         for (int b = 0; b < kBrightnessLevels; ++b) {
           const int h = 1 + b * 6 / (kBrightnessLevels - 1);
-          g.vline(40 + 2 * b, y + 7 - h, h, b <= lvl ? c : DIM);
+          g.vline(42 + 2 * b, y + 7 - h, h, b <= lvl ? c : DIM);
         }
         break;
       }
@@ -741,8 +748,8 @@ void SystemMenu::tickWebPadQr(Context& ctx) {
   const int tx = 34;
   if (ap) g.text(tx, 0, qrStep_ == 0 ? "1/2" : "2/2", DIM);
   for (int b = 0; b < kBrightnessLevels; ++b) {  // Helligkeit dieser Ansicht
-    const int h = 1 + b * 4 / (kBrightnessLevels - 1);
-    g.vline(49 + 2 * b, 5 - h, h, b <= qrLevel_ ? TXT : DIM);
+    const int h = 1 + b * 6 / (kBrightnessLevels - 1);
+    g.vline(49 + 2 * b, 7 - h, h, b <= qrLevel_ ? TXT : DIM);
   }
   if (qrStep_ == 0) {
     g.text(tx, 8, tr("WIFI", "WLAN"), color::WHITE, Font::Large);

@@ -194,11 +194,11 @@ TEST_CASE("Einstellungen: Version 3 bekommt Lautstärke-Vorgaben") {
   CHECK(got.volumeLevel == os::Settings{}.volumeLevel);
   CHECK(got.muted == 0);
 
-  got.volumeLevel = 99;  // ungültig -> Vorgabe
+  got.volumeLevel = 99;  // außerhalb der Skala -> lauteste Stufe
   got.muted = 7;
   REQUIRE(os::saveSettings(got));
   REQUIRE(os::loadSettings(got));
-  CHECK(got.volumeLevel == os::Settings{}.volumeLevel);
+  CHECK(got.volumeLevel == os::kVolumeLevels - 1);
   CHECK(got.muted == 1);
 }
 
@@ -239,6 +239,41 @@ TEST_CASE("Systemmenü: TON stellt Lautstärke und Stumm ein und speichert") {
   REQUIRE(os::loadSettings(s));
   CHECK(s.volumeLevel == 3);
   CHECK(s.muted == 1);
+}
+
+TEST_CASE("Systemmenü: TON erreicht stumm mit Links und verlässt es mit Rechts") {
+  testhal::reset();
+  testhal::clearStorage();
+  os::synth::resetForTest();
+  static int peakLow, peakMuted;
+  peakLow = peakMuted = -1;
+  testhal::onPoll = [](int f) {
+    constexpr uint16_t START = uint16_t(Button::Start), SELECT = uint16_t(Button::Select),
+                       DOWN = uint16_t(Button::Down), LEFT = uint16_t(Button::Left),
+                       RIGHT = uint16_t(Button::Right);
+    uint16_t b = 0;
+    if (f >= 10 && f < 75) b = START | SELECT;  // Menü auf
+    if (f >= 78 && f <= 90 && f % 2 == 0) b = DOWN;
+    if (f >= 92 && f <= 98 && f % 2 == 0) b = LEFT;  // Stufe 4 -> 0
+    if (f == 99) peakLow = peak(render(200));
+    if (f == 100) b = LEFT;   // leiseste Stufe -> stumm
+    if (f == 101) peakMuted = peak(render(200));
+    if (f == 102) b = LEFT;   // stumm bleibt stumm
+    if (f == 104) b = RIGHT;  // zurück auf Stufe 0
+    if (f == 108) b = START;
+    testhal::device.state.buttons = b;
+  };
+  os::RunOptions o;
+  o.gameId = "testgame";
+  o.maxTicks = 120;
+  CHECK(os::run(o) == 0);
+  testhal::onPoll = nullptr;
+  CHECK(peakLow > 0);
+  CHECK(peakMuted == 0);
+  os::Settings s;
+  REQUIRE(os::loadSettings(s));
+  CHECK(s.volumeLevel == 0);
+  CHECK(s.muted == 0);
 }
 
 TEST_CASE("Systemmenü: ohne Tonausgabe kein TON") {

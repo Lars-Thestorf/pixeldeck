@@ -39,11 +39,11 @@ bool loadSettings(Settings& s) {
   } else if (got != sizeof tmp || tmp.version != Settings{}.version) {
     return false;
   }
-  if (tmp.brightnessLevel >= kBrightnessLevels) tmp.brightnessLevel = Settings{}.brightnessLevel;
+  if (tmp.brightnessLevel >= kBrightnessLevels) tmp.brightnessLevel = kBrightnessLevels - 1;
   tmp.lastGame[sizeof tmp.lastGame - 1] = 0;
   tmp.webpadOn = tmp.webpadOn ? 1 : 0;
   if (tmp.lang >= kLangCount) tmp.lang = 0;
-  if (tmp.volumeLevel >= kVolumeLevels) tmp.volumeLevel = Settings{}.volumeLevel;
+  if (tmp.volumeLevel >= kVolumeLevels) tmp.volumeLevel = kVolumeLevels - 1;
   tmp.muted = tmp.muted ? 1 : 0;
   if (!validAp(tmp)) {
     tmp.apSuffix[0] = 0;

@@ -203,17 +203,17 @@ TEST_CASE("Systemmenü: Weiter und Helligkeit werden gespeichert") {
     if (f >= 10 && f < 75) b = START | SELECT;  // Menü auf
     // WEITER, BEENDEN, SPIELER, PROFILE, REKORDE, WEBPAD, HELL
     if (f == 78 || f == 80 || f == 82 || f == 84 || f == 86 || f == 88) b = DOWN;
-    if (f == 90) b = RIGHT;                     // +1 (Standard 6 -> 7)
+    if (f == 90) b = RIGHT;                     // +1 (Standard 5 -> 6)
     if (f == 95) b = uint16_t(Button::B);       // schließen = weiter
     testhal::device.state.buttons = b;
   };
   CHECK(os::run(direct(200)) == 0);
   CHECK(testgame::stats.shutdowns == 1);
   CHECK(testgame::stats.ticks > 100);           // lief nach dem Menü weiter (Frame 96-199)
-  CHECK(testhal::brightness == os::kBrightnessSteps[7]);
+  CHECK(testhal::brightness == os::kBrightnessSteps[6]);
   os::Settings s;
   REQUIRE(os::loadSettings(s));
-  CHECK(s.brightnessLevel == 7);
+  CHECK(s.brightnessLevel == 6);
 }
 
 TEST_CASE("Systemmenü: WebPad-Passwort nur nach Bestätigung, QR-Helligkeit vorübergehend") {
@@ -241,19 +241,19 @@ TEST_CASE("Systemmenü: WebPad-Passwort nur nach Bestätigung, QR-Helligkeit vor
       if (f == 96) b = X;                                       // neues Passwort?
       if (f == 98) b = confirm ? A : uint16_t(Button::B);       // ja / nein
       if (f == 106) b = Y;                                      // QR-Ansicht
-      if (f == 108) b = UP;                                     // 6 -> 7
-      if (f == 110 || f == 112) b = DOWN;                       // -> 5
+      if (f == 108) b = UP;                                     // 5 -> 6
+      if (f == 110 || f == 112) b = DOWN;                       // -> 4
       if (f == 115) qrBrightness = testhal::brightness;
       if (f == 118) b = START;                                  // Menü zu
       testhal::device.state.buttons = b;
     };
     CHECK(os::run(direct(160)) == 0);
     REQUIRE(pwOn[0] != 0);
-    CHECK(qrBrightness == os::kBrightnessSteps[5]);
-    CHECK(testhal::brightness == os::kBrightnessSteps[6]);  // nach dem Schließen zurück
+    CHECK(qrBrightness == os::kBrightnessSteps[4]);
+    CHECK(testhal::brightness == os::kBrightnessSteps[5]);  // nach dem Schließen zurück
     os::Settings s;
     REQUIRE(os::loadSettings(s));
-    CHECK(s.brightnessLevel == 6);
+    CHECK(s.brightnessLevel == 5);
     CHECK(s.webpadOn == 1);  // B auf der Bestätigung hat die Seite nicht verlassen
     CHECK((std::strcmp(s.apPass, pwOn) != 0) == c);
   }
