@@ -6,10 +6,12 @@ namespace sprung {
 
 constexpr int TILE = 4, ROWS = 8;  // 8 Reihen zu 4 px = 32 px Höhe
 constexpr int MAX_SEGS = 64;
+constexpr int MAX_CHUNK_W = 64;  // breitester Endlos-Abschnitt (Puffergröße in game.cpp)
 
 // Ein Abschnitt: 8 gleich lange Zeilen, oben nach unten. Zeichen siehe physics.h.
 struct Seg {
   const char* rows[ROWS];
+  bool fork = false;  // Weggabelung: das Portal darf man auslassen (Test prüft beide Wege)
 };
 inline int segWidth(const Seg& s) { return int(std::strlen(s.rows[0])); }
 
@@ -27,7 +29,7 @@ struct Level {
   uint16_t bg, fill, edge;      // Farben (RGB565): Hintergrund, Block, Blockkante
 };
 
-constexpr int kLevelCount = 3;
+constexpr int kLevelCount = 4;
 extern const Level kLevels[kLevelCount];
 
 // Abschnitte für den Endlos-Modus. Jeder beginnt und endet auf ebenem Boden

@@ -16,7 +16,7 @@ constexpr int32_t ORB = 330;    // gelbe Kugel, Sprung in der Luft
 constexpr int32_t PAD = 440;    // Feder am Boden: ca. 19 px hoch
 constexpr int32_t VMAX = 600;   // Fallgeschwindigkeit
 constexpr uint8_t ORB_BUFFER = 6;  // so viele Ticks zählt ein Druck vor dem Erreichen der Kugel
-constexpr int PLAYER_SX = 14;      // Bildschirmspalte der Spielfigur
+constexpr int PLAYER_SX = 8;       // Bildschirmspalte der Spielfigur (56 px Vorschau)
 
 // Feldarten in den Leveltexten:
 //   .  leer        #  Block (fest; Seite oder Unterseite berühren ist tödlich)
@@ -180,7 +180,10 @@ struct Runner {
             const int8_t g = t == 'G' ? -1 : 1;
             if (grav != g) {
               grav = g;
-              vy /= 2;
+              // Bewegung gegen die neue Schwerkraft (knapp im Fallen ins Portal) verfällt,
+              // sonst trüge sie die Figur noch in die neue Decke und sie zerschellte.
+              if (vy * g < 0) vy = 0;
+              else vy /= 2;
               grounded = false;
             }
             break;

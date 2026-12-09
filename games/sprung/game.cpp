@@ -22,7 +22,15 @@ constexpr uint16_t PORTAL_UP = rgb(0, 200, 255), PORTAL_DOWN = rgb(255, 170, 0);
 constexpr uint16_t LABEL = rgb(110, 110, 110);
 
 constexpr int ENDLESS = kLevelCount;  // Auswahlindex des Endlos-Modus
-constexpr int RING = 64;              // Spalten im Endlos-Puffer
+// Endlos-Puffer: vor der Figur wird bis AHEAD Spalten nachgefüllt, jeweils Boden (bis
+// GAP_MAX) plus ein Abschnitt (bis MAX_CHUNK_W). Hinter der Figur müssen die Spalten bis
+// zum linken Bildrand gültig bleiben, sonst verschwinden Teile der Strecke.
+constexpr int ENDLESS_THEME = 150;  // Spalten pro Farbe im Endlos-Modus
+constexpr int AHEAD = 24, GAP_MIN = 4, GAP_MAX = 6;
+constexpr int BEHIND = PLAYER_SX / TILE + 2;
+constexpr int RING = 128;
+static_assert((RING & (RING - 1)) == 0, "RING muss eine Zweierpotenz sein");
+static_assert(RING >= AHEAD + GAP_MAX + MAX_CHUNK_W + BEHIND, "Endlos-Puffer zu klein");
 constexpr int CP_MAX = 3, CP_EVERY = 100, NPART = 12;
 
 constexpr Sfx kKick{Wave::Triangle, 160, 40, 90, 170, 0, 0, 30};
@@ -75,6 +83,15 @@ uint16_t dim(uint16_t c, int shift) {
   return uint16_t((r << 11) | (g << 5) | b);
 }
 
+// Mischfarbe a + (b - a) * num / den, je Kanal in RGB565
+uint16_t mix(uint16_t a, uint16_t b, int num, int den) {
+  const auto ch = [&](int shift, int mask) {
+    const int ca = (a >> shift) & mask, cb = (b >> shift) & mask;
+    return unsigned(ca + (cb - ca) * num / den) << shift;
+  };
+  return uint16_t(ch(11, 31) | ch(5, 63) | ch(0, 31));
+}
+
 class Sprung : public Game {
 public:
   void init(Context& ctx) override {
@@ -104,7 +121,12 @@ private:
 
   bool endless() const { return save_.sel == ENDLESS; }
   bool practice() const { return save_.practice && !endless(); }
-  const Level& level() const { return kLevels[endless() ? tier_ % kLevelCount : save_.sel]; }
+  // Endlos: Farben und Musik wechseln alle ENDLESS_THEME Spalten reihum durch alle Level.
+  const Level& level() const {
+    if (!endless()) return kLevels[save_.sel];
+    const int c = run_.col() < 0 ? 0 : run_.col();
+    return kLevels[(c / ENDLESS_THEME) % kLevelCount];
+  }
 
   void store(Context& ctx) {
     if (!ctx.storage.save(&save_, sizeof save_)) ctx.log("Spielstand konnte nicht gespeichert werden");
@@ -171,10 +193,10 @@ private:
   // ------------------------------------------------------------------ Spiel
   void fillEndless(Context& ctx) {
     EndlessMap& e = map_.endless;
-    while (e.filled < run_.col() + 24) {
+    while (e.filled < run_.col() + AHEAD) {
       const int dist = run_.col();
       tier_ = dist < 150 ? 0 : dist < 400 ? 1 : 2;
-      e.flat(4 + int(ctx.random(3)));
+      e.flat(GAP_MIN + int(ctx.random(GAP_MAX - GAP_MIN + 1)));
       // zufälliger Abschnitt bis zur aktuellen Stufe, die neueste Stufe bevorzugt
       int pick;
       do {
@@ -321,10 +343,7 @@ private:
     g.clear(lv.bg);
     const int camX = run_.x / SUB - PLAYER_SX;
 
-    // Hintergrund: Säulen, die langsamer vorbeiziehen
-    const uint16_t far = dim(lv.edge, 3);
-    for (int x = -(camX / 4) % 16; x < Gfx::W; x += 16)
-      for (int y = 2; y < Gfx::H; y += 3) g.pixel(x, y, far);
+    drawBackground(g, lv, camX);
 
     const int c0 = camX >= 0 ? camX / TILE : -((-camX + TILE - 1) / TILE);
     for (int c = c0; c <= c0 + Gfx::W / TILE + 1; ++c)
@@ -379,6 +398,25 @@ private:
                     attempts_ == 1 ? ctx.tr("ATTEMPT", "VERSUCH") : ctx.tr("ATTEMPTS", "VERSUCHE"));
       g.text(32 - g.textWidth(buf) / 2, 19, buf, color::WHITE);
     }
+  }
+
+  // Hintergrund: Muster aus Rechteck-Umrissen, 64 px breit, zieht mit einem Viertel
+  // der Geschwindigkeit vorbei. Zwei versetzte Windrad-Anordnungen, ein Rechteck ragt in
+  // die nächste Kachel; so läuft keine Linie über die ganze Breite oder Höhe. Um 4 px
+  // nach oben versetzt, damit die oberste Kante außerhalb liegt; die unteren Rechtecke
+  // reichen bis unter den Bildrand (in Gruben ohne Boden sähe man sonst Zeile 28 durchgehend). Eine Linienfarbe,
+  // mittig zwischen Hintergrund und Block, damit es in jedem Level sichtbar bleibt.
+  void drawBackground(Gfx& g, const Level& lv, int camX) {
+    struct R { int8_t x, y, w, h; };
+    static constexpr R kPattern[] = {
+      {0, 0, 22, 13},  {22, 0, 14, 21}, {6, 13, 8, 23},  {14, 13, 8, 8},  {14, 21, 40, 15},
+      {36, 0, 10, 21}, {46, 0, 18, 13}, {46, 13, 8, 8},  {54, 13, 16, 23},
+    };
+    constexpr int TW = 64, DY = -4;
+    const uint16_t line = mix(lv.bg, lv.fill, 1, 2);
+    const int off = ((camX >> 2) % TW + TW) % TW;
+    for (int tx = -off - TW; tx < Gfx::W; tx += TW)  // eine Kachel davor wegen des Überhangs
+      for (const R& r : kPattern) g.rect(tx + r.x, r.y + DY, r.w + 1, r.h + 1, line);  // Nachbarn teilen sich die Kante
   }
 
   void drawTile(Gfx& g, const Level& lv, int c, int r, int sx, int sy) {
@@ -460,6 +498,7 @@ private:
     const bool isEndless = endless();
     const Level& lv = kLevels[isEndless ? (timer_ / 120) % kLevelCount : save_.sel];
     g.clear(lv.bg);
+    drawBackground(g, lv, int(timer_ * 3 / 4));  // zieht wie im Spiel mit 1/4 des Bodens
     // Boden mit Stacheln als Kulisse
     const int off = int(timer_ * 3 / 4) % 24;
     for (int x = -off; x < Gfx::W; x += 24) {
