@@ -380,7 +380,11 @@ private:
     // Fortschritt in der obersten Zeile
     if (!endless()) {
       g.hline(0, 0, Gfx::W, dim(lv.edge, 3));
-      g.hline(0, 0, percent() * Gfx::W / 100, practice() ? rgb(0, 255, 80) : color::WHITE);
+      // Breite direkt aus der Position, nicht aus den gerundeten Prozent: 100 % auf 64 px
+      // ließe die Leiste abwechselnd nach 1 und 2 Prozent wachsen.
+      const int64_t len = int64_t(map_.level.length()) * TSUB;
+      const int bar = int(std::clamp<int64_t>(int64_t(run_.x) * Gfx::W / len, 0, Gfx::W));
+      g.hline(0, 0, bar, practice() ? rgb(0, 255, 80) : color::WHITE);
     } else {
       char buf[12];
       std::snprintf(buf, sizeof buf, "%d", run_.col());
