@@ -17,8 +17,10 @@ using namespace pd;
 
 namespace {
 
-constexpr int COLS = 10, ROWS = 16, CELL = 2;
-constexpr int SPAWN_X = 3, SPAWN_Y = -3;
+// 18 Reihen, davon die oberen HIDDEN über dem Bildschirm: sie zählen wie die
+// anderen, ein Stein darf also bis zu 2 Reihen oben herausragen.
+constexpr int COLS = 10, ROWS = 18, HIDDEN = 2, CELL = 2;
+constexpr int SPAWN_X = 3, SPAWN_Y = HIDDEN - 3;  // Steine erscheinen in den verdeckten Reihen
 constexpr int MAX_START_LEVEL = 9;
 
 // Zeiten in Ticks (60 Hz), aus dem Original
@@ -73,7 +75,7 @@ enum class St : uint8_t { Off, Select, Resume, Are, Drop, Clear, Topout, Over };
 
 struct Board {
   uint8_t field[ROWS][COLS];
-  uint16_t fullRows;  // Bitmaske der vollen Reihen während Clear
+  uint32_t fullRows;  // Bitmaske der vollen Reihen während Clear
   int8_t x, y;
   uint8_t piece, next, rot;
   bool hasPiece;
@@ -197,7 +199,7 @@ private:
         }
         break;
       case St::Are:
-        if (++b.counter > ARE_DELAY) spawn(ctx, b);
+        if (++b.counter > ARE_DELAY && !spawn(ctx, b)) topout(ctx, b, p);
         break;
       case St::Drop: drop(ctx, b, p); break;
       case St::Clear:
@@ -209,7 +211,7 @@ private:
         break;
       case St::Topout:
         if (b.counter % 5 == 0) {
-          const int row = b.counter / 5 - 1;
+          const int row = HIDDEN + b.counter / 5 - 1;  // nur die sichtbaren Reihen
           if (row >= 0 && row < ROWS) std::memset(b.field[row], FILL, COLS);
         }
         if (--b.counter <= 0) {
@@ -229,7 +231,17 @@ private:
     }
   }
 
-  void spawn(Context& ctx, Board& b) {
+  // Feld läuft über: füllt sich von unten, danach Spielende
+  void topout(Context& ctx, Board& b, Player& p) {
+    b.hasPiece = false;
+    b.st = St::Topout;
+    b.counter = TOPOUT_TICKS;
+    ctx.audio.play(kOver);
+    p.rumble(300);
+  }
+
+  // false, wenn der neue Stein nicht mehr hineinpasst
+  bool spawn(Context& ctx, Board& b) {
     b.piece = b.next;
     b.next = uint8_t(ctx.random(7));
     b.rot = 0;
@@ -239,6 +251,7 @@ private:
     b.dropFrames = gravity(b);
     b.counter = 0;
     b.st = St::Drop;
+    return fits(b, kPieces[b.piece][b.rot], b.x, b.y);
   }
 
   void rotateTo(Context& ctx, Board& b, int r) {
@@ -295,11 +308,8 @@ private:
       for (int cx = 0; cx < 4; ++cx) {
         if (!cellOf(mask, cx, cy)) continue;
         const int fy = b.y + cy;
-        if (fy < 0) {  // ragt oben heraus: verloren
-          b.st = St::Topout;
-          b.counter = TOPOUT_TICKS;
-          ctx.audio.play(kOver);
-          p.rumble(300);
+        if (fy < 0) {  // ragt auch über die verdeckten Reihen hinaus: verloren
+          topout(ctx, b, p);
           return;
         }
         b.field[fy][b.x + cx] = uint8_t(b.piece + 1);
@@ -310,7 +320,7 @@ private:
     for (int r = 0; r < ROWS; ++r) {
       bool full = true;
       for (int c = 0; c < COLS && full; ++c) full = b.field[r][c] != 0;
-      if (full) { b.fullRows |= uint16_t(1u << r); ++n; }
+      if (full) { b.fullRows |= 1u << r; ++n; }
     }
     if (n) {
       b.st = St::Clear;
@@ -367,7 +377,7 @@ private:
   // ---- Zeichnen ----
 
   static void cell(Gfx& g, int fx, int c, int r, uint16_t col) {
-    if (r >= 0) g.fillRect(fx + c * CELL, r * CELL, CELL, CELL, col);
+    if (r >= HIDDEN) g.fillRect(fx + c * CELL, (r - HIDDEN) * CELL, CELL, CELL, col);
   }
 
   static unsigned shownLevel(const Board& b) { return b.st == St::Select ? b.startLevel : b.level; }
@@ -494,7 +504,7 @@ PD_REGISTER_GAME(Bloecke, {
   .scoreMode   = ScoreMode::Higher,
   .minPlayers  = 1,
   .maxPlayers  = 2,
-  .saveVersion = 1,
+  .saveVersion = 2,  // 2: Feld 18 Reihen hoch
   .stickAsDpad = true,
   .nameDe      = "BLOECKE",
 })
