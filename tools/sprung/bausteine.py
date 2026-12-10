@@ -1,14 +1,7 @@
-# SPRUNG: taktfeste Endlos-Abschnitte erzeugen.
+# SPRUNG: Physik-Nachbau und Bausteine für taktfeste Abschnitte (genutzt von levels.py).
 # Physik 1:1 aus games/sprung/physics.h (mit Schwerkraft-Portalen, blauen Ringen und Decken).
 # Jeder Druck liegt auf einem Achtel (Tick-Index t % 15 == 0, ein Takt = 240 Ticks = 45 Spalten).
 # Hindernisse werden so gesetzt, dass der Schlag möglichst mittig im erlaubten Zeitfenster liegt.
-# Aufruf: python3 endlos.py [Name ...]  -> schreibt sprung_endlos_out.cpp ins Temp-Verzeichnis (Seg-Konstanten und kChunks)
-import os
-import sys
-import tempfile
-
-# Ergebnis (C++-Text zum Einsetzen in games/sprung/levels.cpp) landet im Temp-Verzeichnis
-OUT_ENDLOS = os.path.join(tempfile.gettempdir(), 'sprung_endlos_out.cpp')
 
 SUB, TILE, ROWS = 256, 4, 8
 TSUB, PSIZE = TILE * SUB, 4 * SUB
@@ -355,34 +348,6 @@ class Builder:
         self.cols, self.presses = best[1], best[2]
         self.report.append((e8, 'Kugeln', best[3]))
 
-    # --- Weggabelung: zweiter Weg mit eigenen Drücken auf denselben Spalten
-    def overlay(self, events, lo_col, hi_col):
-        """events: (Achtel, Zeichen, Anzahl), Zeichen am Boden (Reihe 7-h) für den unteren Weg."""
-        main = list(self.presses)
-        alt = []
-        tail = [env(1, 0)] * 60
-        for e8, ch, n in events:
-            T = 15 * e8
-            best = None
-            for c0 in range(lo_col, hi_col - n):
-                cols = list(self.cols)
-                for k in range(n):
-                    cols[c0 + k] = put(cols[c0 + k], ROWS - 2, ch)
-                trial = cols + tail
-                ps = alt + [(T, HOLD)]
-                if run(trial, ps, T + 70, noflip=True)[0] != 'alive': continue
-                if run(trial, alt, T + 70, noflip=True)[0] != 'dead': continue
-                if run(trial, main, len(trial) * 16 // 3 - 50)[0] == 'dead': continue
-                lo, hi = window(trial, ps, len(ps) - 1, T + 70, noflip=True)
-                sc = (min(lo, hi), -abs(lo - hi), -c0)
-                if best is None or sc > best[0]:
-                    best = (sc, cols, (lo, hi))
-            assert best, (self.name, 'unterer Weg: kein Platz für Achtel', e8)
-            self.cols = best[1]
-            alt.append((T, HOLD))
-            self.report.append(('unten', e8, best[2]))
-        self.alt = alt
-
     def finish(self, tail=3):
         assert self.h == 1 and self.c == 0, (self.name, 'Ende nicht auf Bodenhöhe')
         n = len(self.cols) + tail
@@ -404,163 +369,14 @@ def verify(name, cols, presses, noflip=False):
 
 
 # ---------------------------------------------------------------- Abschnitte
-# Jede Funktion baut einen Abschnitt. Achtel sind relativ zum Abschnittsanfang (0..15 pro Takt).
+# Achtel sind relativ zum Abschnittsanfang (0..15 pro Takt).
 def B(bar, step): return 16 * bar + step
 
 
-CHUNKS = []
-
-
-def chunk(tier, note, fork=False):
-    def deco(f):
-        CHUNKS.append((f.__name__, tier, note, fork, f))
-        return f
-    return deco
-
-
-# Stufe 0
-@chunk(0, 'Stacheln auf dem Kick')
-def kF01(b):
-    b.S(4, 1); b.S(8, 2); b.S(12, 1)
-
-
-@chunk(0, 'Blockstufen hinauf und hinab')
-def kF02(b):
-    b.UP(2, 1); b.DROP(1, 6); b.UP(8, 1); b.UP(10, 1); b.DROP(1, 4)
-
-
-@chunk(0, 'Stacheln zwischen zwei Podesten')
-def kF03(b):
-    b.UP(2, 1); b.GAP(4, 3, put(env(1, 0), 6, '^')); b.DROP(1, 2); b.S(12, 1)
-
-
-@chunk(0, 'Kugel über der Grube')
-def kF04(b):
-    b.S(2, 1); b.ORBS(8, [10])
-
-
-@chunk(0, 'Feder auf den Turm, hinab, Stachel')
-def kF05(b):
-    b.PAD(2, 4); b.DROP(1, 5); b.S(12, 1)
-
-
-@chunk(0, 'Treppe hinauf, Sprung hinab über Stacheln')
-def kF06(b):
-    b.UP(2, 1); b.UP(4, 1); b.UP(6, 1); b.FLAT(2); b.DS(10, 4, 1)
-
-
-# Stufe 1
-@chunk(1, 'drei Stacheln, zweimal')
-def kF11(b):
-    b.S(4, 3); b.S(8, 1); b.S(12, 3)
-
-
-@chunk(1, 'Podeste über Stachelfeldern')
-def kF12(b):
-    sp = put(env(1, 0), 6, '^')
-    b.UP(2, 1); b.GAP(5, 4, sp); b.GAP(8, 4, sp); b.DROP(1, 2); b.S(12, 2)
-
-
-@chunk(1, 'Gruben mit Stachel davor')
-def kF13(b):
-    b.S(2, 1); b.GAP(4, 3); b.GAP(8, 4); b.S(12, 2)
-
-
-@chunk(1, 'Feder, Sprung über Stacheln zwischen zwei Türmen')
-def kF14(b):
-    b.PAD(1, 3); b.GAP(6, 5, put(env(1, 0), 6, '^')); b.DROP(1, 2); b.S(12, 1)
-
-
-@chunk(1, 'Federn unter der Decke: drüberspringen, sonst Kopfstoß')
-def kF15(b):
-    b.FLAT(2); b.CEIL(3); b.SPR(4, 1); b.S(8, 1); b.SPR(12, 1); b.FLAT(2); b.CEIL(0)
-
-
-@chunk(1, 'Feder auf die Mauer, Feder unter der Decke meiden')
-def kF16(b):
-    b.PAD(1, 3); b.DROP(1, 4); b.FLAT(2); b.CEIL(3); b.SPR(8, 1); b.FLAT(2); b.CEIL(0); b.S(12, 1)
-
-
-# Stufe 2
-@chunk(2, 'Kugelkette über der langen Grube')
-def kF21(b):
-    b.ORBS(2, [4, 6, 8]); b.S(12, 1)
-
-
-@chunk(2, 'Stufen mit Stachel obenauf, Synkopen')
-def kF22(b):
-    b.UP(1, 1); b.S(4, 1); b.UP(6, 1); b.S(9, 2); b.DS(12, 3, 1)
-
-
-@chunk(2, 'kopfüber über die Grube, Stacheln an der Decke')
-def kF23(b):
-    b.CEIL(1); b.FLAT(1); b.GUP(4, below=0); b.V(8, 1); b.V(12, 2); b.FLOOR(1)
-    b.GN(B(1, 0)); b.FLAT(2); b.CEIL(0); b.S(B(1, 6), 1); b.S(B(1, 10), 2)
-
-
-@chunk(2, 'Zickzack: Decke und Boden im Wechsel')
-def kF24(b):
-    b.CEIL(1); b.FLAT(1); b.GUP(2, below=0); b.V(6, 1); b.FLOOR(1); b.GN(10)
-    b.S(14, 1); b.GUP(B(1, 2), below=0); b.V(B(1, 6), 2); b.FLOOR(1); b.GN(B(1, 10))
-    b.FLAT(2); b.CEIL(0)
-
-
-@chunk(2, 'Weggabelung: Portal zur Decke oder unten bleiben', fork=True)
-def kF25(b):
-    b.CEIL(1); b.FLAT(1); b.GUP(4, below=1); b.V(8, 1); b.V(12, 2); b.V(B(1, 0), 1)
-    b.FLAT(3); b.NW(); b.FLAT(2); b.CEIL(0)
-    return [(8, '^', 2), (12, '^', 1), (16, '^', 3)], lambda b: (b.S(B(1, 10), 1), b.S(B(1, 13), 2))
-
-
-@chunk(2, 'Weggabelung mit dicker Decke, unten lauern Federn', fork=True)
-def kF26(b):
-    b.CEIL(2); b.FLAT(1); b.GUP(3, below=1); b.V(7, 1); b.V(11, 2); b.V(15, 1)
-    b.FLAT(3); b.NW(); b.FLAT(2); b.CEIL(0)
-    return [(7, '=', 1), (11, '^', 2), (15, '=', 1)], lambda b: (b.S(B(1, 9), 3),)
-
-
-def build(name, f, fork):
-    b = Builder(name)
-    alt = f(b)
-    if fork:
-        # Bereich für den unteren Weg: zwischen Portal G und Portal N
-        gcol = next(i for i, c in enumerate(b.cols) if 'G' in c)
-        ncol = next(i for i, c in enumerate(b.cols) if 'N' in c)
-        b.overlay(alt[0], gcol + 3, ncol - 1)
-        n0 = len(b.presses)
-        alt[1](b)  # gemeinsame Hindernisse hinter dem Treffpunkt
-        b.alt += b.presses[n0:]
-    bars = b.finish()
-    ws = verify(name, b.cols, b.presses)
-    wa = verify(name + ' unten', b.cols, b.alt, noflip=True) if fork else None
-    return b, bars, ws, wa
-
-
-def emit(name, note, cols, fork):
+def emit(name, note, cols):
+    """C++-Text eines Abschnitts (constexpr Seg) aus den Spalten."""
     rows = [''.join(c[r] for c in cols) for r in range(ROWS)]
     out = ['constexpr Seg %s{{  // %s' % (name, note)]
     out += ['  "%s",' % r for r in rows]
-    out.append('}, true};' if fork else '}};')
+    out.append('}};')
     return '\n'.join(out)
-
-
-if __name__ == '__main__':
-    want = set(sys.argv[1:])
-    segs, table = [], []
-    for name, tier, note, fork, f in CHUNKS:
-        if want and name not in want: continue
-        b, bars, ws, wa = build(name, f, fork)
-        print('%s Stufe %d, %d Takt(e), %d Spalten: %s' % (name, tier, bars, len(b.cols), note))
-        print('   Drücke (Achtel):', [p // 15 for p, _ in b.presses], 'Fenster:', ws)
-        if wa: print('   unten (Achtel):', [p // 15 for p, _ in b.alt], 'Fenster:', wa)
-        for r in range(ROWS): print('   ' + ''.join(c[r] for c in b.cols))
-        segs.append(emit(name, note, b.cols, fork))
-        table.append((name, tier))
-    if not want:
-        print('geschrieben:', OUT_ENDLOS)
-        with open(OUT_ENDLOS, 'w') as fh:
-            fh.write('\n'.join(segs) + '\n')
-            fh.write('\nconst Chunk kChunks[] = {\n')
-            for t in range(3):
-                fh.write('  ' + ' '.join('{&%s, %d},' % (n, tt) for n, tt in table if tt == t) + '\n')
-            fh.write('};\n')

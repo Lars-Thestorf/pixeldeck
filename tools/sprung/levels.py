@@ -1,6 +1,6 @@
 # SPRUNG: taktfeste Level 1 (AUFTAKT, ehemals TAKT), 2 (FEDERN), 3 (WOLKEN), 4 (KOPFUEBER) und
 # 5 (WENDE) erzeugen.
-# Nutzt Physik und Builder aus endlos.py. Jeder Abschnitt ist 1 oder 2 Takte breit und erfüllt
+# Nutzt Physik und Builder aus bausteine.py. Jeder Abschnitt ist 1 oder 2 Takte breit und erfüllt
 # die Übergangsregel der Endlos-Abschnitte (Start und Ende ruhig am Boden).
 # Aufruf: python3 levels.py [Name ...]  -> schreibt sprung_levels_out.cpp ins Temp-Verzeichnis
 import os
@@ -9,8 +9,8 @@ import tempfile
 
 # Ergebnis (C++-Text zum Einsetzen in games/sprung/levels.cpp) landet im Temp-Verzeichnis
 OUT_LEVELS = os.path.join(tempfile.gettempdir(), 'sprung_levels_out.cpp')
-import endlos as E
-from endlos import Builder, env, put, run, window, verify, ROWS, TSUB, PSIZE, HOLD, B
+import bausteine as E
+from bausteine import Builder, env, put, run, window, verify, ROWS, TSUB, PSIZE, HOLD, B
 
 
 class LB(Builder):
@@ -693,7 +693,7 @@ if __name__ == '__main__':
         print('   Drücke (Achtel):', [p // 15 for p, _ in b.presses], 'Fenster:', ws)
         print('   ', b.report)
         for r in range(ROWS): print('   ' + ''.join(c[r] for c in b.cols))
-        out.append(E.emit(name, note, b.cols, False))
+        out.append(E.emit(name, note, b.cols))
     if not want:
         print('geschrieben:', OUT_LEVELS)
         with open(OUT_LEVELS, 'w') as fh:

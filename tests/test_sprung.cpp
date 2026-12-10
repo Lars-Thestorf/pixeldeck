@@ -1,4 +1,4 @@
-// SPRUNG: Jedes Level und jeder Endlos-Abschnitt muss mit der Spielphysik lösbar sein.
+// SPRUNG: Jedes Level und jeder Abschnitt (auch in Endlos-Reihenfolge) muss mit der Spielphysik lösbar sein.
 // Breitensuche über alle Ticks, pro Tick Taste gehalten oder nicht; gleiche Zustände
 // werden zusammengelegt.
 #include <algorithm>
@@ -48,35 +48,6 @@ int solve(const LevelMap& m, int& reached, int k = 1, int phase = 0, bool noFlip
   return -1;
 }
 
-// Lösbar nur über die Decke: ins Ziel zählt nur, wer unterwegs kopfüber war.
-// k und phase wie bei solve().
-bool solveFlipped(const LevelMap& m, int k = 1, int phase = 0) {
-  struct St { Runner r; bool flipped; };
-  St start{};
-  start.r.reset();
-  std::vector<St> layer{start};
-  const int maxTicks = m.length() * TSUB / SPEED + 10;
-  for (int t = 0; t < maxTicks && !layer.empty(); ++t) {
-    std::set<std::pair<Key, bool>> seen;
-    std::vector<St> next;
-    for (const St& st : layer)
-      for (int h = 0; h < 2; ++h) {
-        if ((t + phase) % k && (h != 0) != st.r.prevHeld) continue;
-        St n = st;
-        const Event e = n.r.step(m, h != 0, m.length());
-        n.flipped = n.flipped || n.r.grav < 0;
-        if (e == Event::Finish) {
-          if (n.flipped) return true;
-          continue;
-        }
-        if (e == Event::Dead) continue;
-        if (seen.insert({key(n.r), n.flipped}).second) next.push_back(n);
-      }
-    layer.swap(next);
-  }
-  return false;
-}
-
 // Gibt es einen Lauf, der nach 'ticks' Ticks wieder im Ausgangszustand ist (am Boden,
 // Schwerkraft nach unten, Taste los)? Taste nur alle k Ticks änderbar.
 bool endsCalm(const LevelMap& m, int ticks, int k) {
@@ -100,7 +71,7 @@ bool endsCalm(const LevelMap& m, int ticks, int k) {
   return false;
 }
 
-// Endlos-Abschnitte wie im Spiel: ab Spalte 0 (davor nichts, die Figur steht wie am
+// Abschnitte wie im Endlos-Modus: ab Spalte 0 (davor nichts, die Figur steht wie am
 // Taktanfang), dahinter etwas Boden.
 const Seg kRunOut{{"........", "........", "........", "........", "........", "........",
                    "........", "########"}};
@@ -112,6 +83,14 @@ LevelMap chunkMap(const Seg** segs, int n, Level& lv) {
 }
 
 constexpr int EIGHTH = 15;  // Ticks pro Achtel (game.cpp, music())
+
+// Alle Abschnitte aller Level: daraus baut der Endlos-Modus seine Strecke.
+std::vector<const Seg*> allSegs() {
+  std::vector<const Seg*> v;
+  for (int i = 0; i < kLevelCount; ++i)
+    for (int j = 0; j < kLevels[i].count; ++j) v.push_back(kLevels[i].segs[j]);
+  return v;
+}
 
 bool checkRows(const Seg& s) {
   const size_t w = std::strlen(s.rows[0]);
@@ -223,8 +202,10 @@ TEST_CASE("sprung: Level und Abschnitte brauchen kein bildgenaues Timing") {
       CHECK(ticks > 0);
     }
   }
-  for (int i = 0; i < kChunkCount; ++i) {
-    const Seg* segs[] = {kChunks[i].seg, &kRunOut};
+  // jeder Abschnitt einzeln, wie im Endlos-Modus aus dem Stand am Taktanfang
+  const std::vector<const Seg*> all = allSegs();
+  for (size_t i = 0; i < all.size(); ++i) {
+    const Seg* segs[] = {all[i], &kRunOut};
     Level lv;
     const LevelMap m = chunkMap(segs, 2, lv);
     for (int p = 0; p < K; ++p) {
@@ -260,7 +241,7 @@ TEST_CASE("sprung: alle Level sind im Takt der Musik lösbar") {
 }
 
 namespace {
-// Übergangsregel der Endlos-Abschnitte für einen Abschnitt (Endlos oder taktfestes Level).
+// Übergangsregel für einen Abschnitt (levels.cpp), Voraussetzung für den Endlos-Modus.
 void checkBarSeg(const Seg& s) {
   REQUIRE(checkRows(s));
   const int w = segWidth(s);
@@ -286,8 +267,7 @@ void checkBarSeg(const Seg& s) {
 
 TEST_CASE("sprung: alle Level bestehen aus taktfesten Abschnitten") {
   CHECK(sizeof kBarLevels / sizeof *kBarLevels == size_t(kLevelCount));
-  // Jeder Abschnitt erfüllt die Übergangsregel der Endlos-Abschnitte, damit der Endlos-Modus
-  // sie später übernehmen kann.
+  // Jeder Abschnitt erfüllt die Übergangsregel, der Endlos-Modus reiht sie aneinander.
   for (const char* name : kBarLevels) {
     const int idx = levelIndex(name);
     INFO(name);
@@ -457,23 +437,15 @@ TEST_CASE("sprung: WENDE braucht die blauen Ringe") {
   CHECK(rings >= 2 * lv.count);
 }
 
-TEST_CASE("sprung: jeder Endlos-Abschnitt ist taktfest und lösbar") {
-  // Ein Takt sind 16 Achtel zu 15 Ticks = 240 Ticks = genau 45 Spalten. Jeder Abschnitt ist
-  // 1 oder 2 Takte breit und beginnt im Spiel daher auf einem Taktanfang, wie hier Spalte 0.
-  REQUIRE(45 * TSUB == 16 * EIGHTH * SPEED);
-  for (int i = 0; i < kChunkCount; ++i) {
-    CAPTURE(i);
-    CHECK(kChunks[i].tier <= 2);
-    checkBarSeg(*kChunks[i].seg);
-  }
-}
-
-TEST_CASE("sprung: Endlos-Abschnitte sind in jeder Reihenfolge im Takt lösbar") {
-  // Jedes geordnete Paar ohne Lücke hintereinander, Taste nur auf Achteln.
+TEST_CASE("sprung: Endlos-Modus, alle Abschnitte in jeder Reihenfolge im Takt lösbar") {
+  // Der Endlos-Modus hängt Abschnitte aus allen Leveln zufällig aneinander. Jedes geordnete
+  // Paar ohne Lücke hintereinander, Taste nur auf Achteln.
+  REQUIRE(45 * TSUB == 16 * EIGHTH * SPEED);  // ein Takt sind genau 45 Spalten
+  const std::vector<const Seg*> all = allSegs();
   int bad = 0;
-  for (int i = 0; i < kChunkCount; ++i)
-    for (int j = 0; j < kChunkCount; ++j) {
-      const Seg* segs[] = {kChunks[i].seg, kChunks[j].seg, &kRunOut};
+  for (size_t i = 0; i < all.size(); ++i)
+    for (size_t j = 0; j < all.size(); ++j) {
+      const Seg* segs[] = {all[i], all[j], &kRunOut};
       Level lv;
       const LevelMap m = chunkMap(segs, 3, lv);
       int reached = 0;
@@ -488,41 +460,24 @@ TEST_CASE("sprung: Endlos-Abschnitte sind in jeder Reihenfolge im Takt lösbar")
   CHECK(bad == 0);
 }
 
-TEST_CASE("sprung: Schwerkraft-Portale sind nicht zu umgehen, Gabelungen haben zwei Wege") {
-  // Jeder Abschnitt mit Portal muss ohne Umdrehen unlösbar sein, sonst kann man unten
-  // bleiben. Ausnahme Gabelung (Seg::fork): dort muss jeder Weg für sich lösbar sein,
-  // bei Endlos-Abschnitten auch mit der Taste nur auf Achteln.
+TEST_CASE("sprung: Schwerkraft-Portale sind nicht zu umgehen") {
+  // Jeder Abschnitt mit Portal muss ohne Umdrehen unlösbar sein, sonst kann man unten bleiben.
   static Seg flat{{"....", "....", "....", "....", "....", "....", "....", "####"}};
-  auto check = [](const Seg& s, bool endless) {
-    bool portal = false;
-    for (const char* row : s.rows) portal = portal || std::strchr(row, 'G');
-    if (!portal) return;
-    const Seg* segs[] = {endless ? &s : &flat, endless ? &kRunOut : &s, &flat};
-    Level lv;
-    const LevelMap m = chunkMap(segs, endless ? 2 : 3, lv);
-    int reached = 0;
-    CHECK(solve(m, reached) > 0);
-    const int k = endless ? EIGHTH : 1;
-    if (s.fork) {
-      CHECK(solve(m, reached, k, 0, true) > 0);  // unten
-      CHECK(solveFlipped(m, k, 0));              // oben
-    } else {
-      CHECK(solve(m, reached, 1, 0, true) < 0);
-    }
-  };
   for (int i = 0; i < kLevelCount; ++i)
     for (int j = 0; j < kLevels[i].count; ++j) {
+      const Seg& s = *kLevels[i].segs[j];
+      bool portal = false;
+      for (const char* row : s.rows) portal = portal || std::strchr(row, 'G');
+      if (!portal) continue;
       CAPTURE(kLevels[i].nameDe);
       CAPTURE(j);
-      check(*kLevels[i].segs[j], false);
+      const Seg* segs[] = {&flat, &s, &flat};
+      Level lv;
+      const LevelMap m = chunkMap(segs, 3, lv);
+      int reached = 0;
+      CHECK(solve(m, reached) > 0);
+      CHECK(solve(m, reached, 1, 0, true) < 0);
     }
-  int forks = 0;
-  for (int i = 0; i < kChunkCount; ++i) {
-    CAPTURE(i);
-    check(*kChunks[i].seg, true);
-    forks += kChunks[i].seg->fork;
-  }
-  CHECK(forks > 0);
 }
 
 TEST_CASE("sprung: kein Tod direkt nach dem Umdrehen der Schwerkraft") {

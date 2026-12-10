@@ -3,6 +3,7 @@
 // Fünf feste Level mit Fortschritt in Prozent und Versuchszähler, Übungsmodus mit
 // Checkpoints und ein Endlos-Modus aus zufälligen Abschnitten (Highscore = Strecke).
 // X führt zurück zur Auswahl.
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 
@@ -24,14 +25,15 @@ constexpr uint16_t LABEL = rgb(110, 110, 110);
 
 constexpr int ENDLESS = kLevelCount;  // Auswahlindex des Endlos-Modus
 // Endlos-Modus taktfest: ein Takt (16 Achtel zu 15 Ticks = 240 Ticks) sind genau 45 Spalten.
-// Die Strecke beginnt mit einem ruhigen Takt Boden, danach folgen Abschnitte von 1 oder 2
-// Takten ohne Lücke, jeder beginnt also auf einer Spalte, die ein Vielfaches von 45 ist.
+// Die Strecke beginnt mit einem ruhigen Takt Boden, danach folgen zufällige Abschnitte aus den
+// Leveln (1 oder 2 Takte) ohne Lücke, jeder beginnt also auf einer Spalte, die ein Vielfaches
+// von 45 ist. Alle ENDLESS_STAGE Spalten kommt das nächste Level hinzu, Farben und Musik
+// wechseln mit und gehen danach reihum weiter.
 // Endlos-Puffer: vor der Figur wird bis AHEAD Spalten nachgefüllt, jeweils ein Abschnitt (bis
 // MAX_CHUNK_W). Hinter der Figur müssen die Spalten bis zum linken Bildrand gültig bleiben,
 // sonst verschwinden Teile der Strecke.
 constexpr int BAR_COLS = 45;                  // Spalten pro Takt
-constexpr int ENDLESS_THEME = 4 * BAR_COLS;   // Farbe und Musik wechseln alle 4 Takte
-constexpr int TIER1_COL = 4 * BAR_COLS, TIER2_COL = 10 * BAR_COLS;  // Stufe 1 und 2 ab hier
+constexpr int ENDLESS_STAGE = 4 * BAR_COLS;   // alle 4 Takte ein Level mehr, neue Farbe und Musik
 constexpr int AHEAD = 24;
 constexpr int BEHIND = PLAYER_SX / TILE + 2;
 constexpr int RING = 128;
@@ -128,11 +130,11 @@ private:
 
   bool endless() const { return save_.sel == ENDLESS; }
   bool practice() const { return save_.practice && !endless(); }
-  // Endlos: Farben und Musik wechseln alle ENDLESS_THEME Spalten reihum durch alle Level.
+  // Endlos: Farben und Musik wechseln alle ENDLESS_STAGE Spalten reihum durch alle Level.
   const Level& level() const {
     if (!endless()) return kLevels[save_.sel];
     const int c = run_.col() < 0 ? 0 : run_.col();
-    return kLevels[(c / ENDLESS_THEME) % kLevelCount];
+    return kLevels[(c / ENDLESS_STAGE) % kLevelCount];
   }
 
   void store(Context& ctx) {
@@ -159,7 +161,7 @@ private:
   void start(Context& ctx) {
     map_.isEndless = endless();
     if (endless()) {
-      tier_ = 0;
+      lastSeg_ = nullptr;
       map_.endless.filled = 0;
       map_.endless.flat(BAR_COLS);  // ruhiger erster Takt
       dist_ = 0;
@@ -177,7 +179,7 @@ private:
     ++attempts_;
     if (!endless() && !practice() && save_.attempts[save_.sel] < 65535) ++save_.attempts[save_.sel];
     if (endless()) {
-      tier_ = 0;
+      lastSeg_ = nullptr;
       map_.endless.filled = 0;
       map_.endless.flat(BAR_COLS);  // ruhiger erster Takt
     }
@@ -201,14 +203,16 @@ private:
   void fillEndless(Context& ctx) {
     EndlessMap& e = map_.endless;
     while (e.filled < run_.col() + AHEAD) {
-      const int dist = run_.col();
-      tier_ = dist < TIER1_COL ? 0 : dist < TIER2_COL ? 1 : 2;
-      // zufälliger Abschnitt bis zur aktuellen Stufe, die neueste Stufe bevorzugt
-      int pick;
+      // Level bis zur Stufe, in der der Abschnitt beginnt; das neueste Level kommt in der
+      // Hälfte der Fälle, sonst ein beliebiges freigeschaltetes. Nie zweimal derselbe Abschnitt.
+      const int stage = std::min(e.filled / ENDLESS_STAGE, kLevelCount - 1);
+      const Seg* seg;
       do {
-        pick = int(ctx.random(uint32_t(kChunkCount)));
-      } while (kChunks[pick].tier > tier_ || (kChunks[pick].tier < tier_ && ctx.random(2)));
-      e.put(*kChunks[pick].seg);
+        const int lv = ctx.random(2) ? stage : int(ctx.random(uint32_t(stage + 1)));
+        seg = kLevels[lv].segs[ctx.random(kLevels[lv].count)];
+      } while (seg == lastSeg_);
+      lastSeg_ = seg;
+      e.put(*seg);
     }
   }
 
@@ -550,7 +554,8 @@ private:
   int cpCount_ = 0, sinceRestore_ = 0, attemptX_ = 0;
   uint32_t lastCp_ = 0;
   uint32_t timer_ = 0, dist_ = 0;
-  int attempts_ = 0, deathPct_ = 0, tier_ = 0;
+  int attempts_ = 0, deathPct_ = 0;
+  const Seg* lastSeg_ = nullptr;  // Endlos: zuletzt angehängter Abschnitt
   bool newBest_ = false;
   State state_ = State::Menu;
 };
