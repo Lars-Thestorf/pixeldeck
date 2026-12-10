@@ -18,19 +18,26 @@ namespace {
 
 constexpr uint16_t SPIKE = rgb(230, 230, 230), SPIKE_DARK = rgb(120, 120, 120);
 constexpr uint16_t ORB_COL = rgb(255, 220, 0), PAD_COL = rgb(255, 60, 200);
+constexpr uint16_t RING_COL = rgb(60, 110, 255);  // blauer Ring, kräftiger als PORTAL_UP
 constexpr uint16_t PORTAL_UP = rgb(0, 200, 255), PORTAL_DOWN = rgb(255, 170, 0);
 constexpr uint16_t LABEL = rgb(110, 110, 110);
 
 constexpr int ENDLESS = kLevelCount;  // Auswahlindex des Endlos-Modus
-// Endlos-Puffer: vor der Figur wird bis AHEAD Spalten nachgefüllt, jeweils Boden (bis
-// GAP_MAX) plus ein Abschnitt (bis MAX_CHUNK_W). Hinter der Figur müssen die Spalten bis
-// zum linken Bildrand gültig bleiben, sonst verschwinden Teile der Strecke.
-constexpr int ENDLESS_THEME = 150;  // Spalten pro Farbe im Endlos-Modus
-constexpr int AHEAD = 24, GAP_MIN = 4, GAP_MAX = 6;
+// Endlos-Modus taktfest: ein Takt (16 Achtel zu 15 Ticks = 240 Ticks) sind genau 45 Spalten.
+// Die Strecke beginnt mit einem ruhigen Takt Boden, danach folgen Abschnitte von 1 oder 2
+// Takten ohne Lücke, jeder beginnt also auf einer Spalte, die ein Vielfaches von 45 ist.
+// Endlos-Puffer: vor der Figur wird bis AHEAD Spalten nachgefüllt, jeweils ein Abschnitt (bis
+// MAX_CHUNK_W). Hinter der Figur müssen die Spalten bis zum linken Bildrand gültig bleiben,
+// sonst verschwinden Teile der Strecke.
+constexpr int BAR_COLS = 45;                  // Spalten pro Takt
+constexpr int ENDLESS_THEME = 4 * BAR_COLS;   // Farbe und Musik wechseln alle 4 Takte
+constexpr int TIER1_COL = 4 * BAR_COLS, TIER2_COL = 10 * BAR_COLS;  // Stufe 1 und 2 ab hier
+constexpr int AHEAD = 24;
 constexpr int BEHIND = PLAYER_SX / TILE + 2;
 constexpr int RING = 128;
+static_assert(TSUB * BAR_COLS == SPEED * 240, "ein Takt muss genau 45 Spalten sein");
 static_assert((RING & (RING - 1)) == 0, "RING muss eine Zweierpotenz sein");
-static_assert(RING >= AHEAD + GAP_MAX + MAX_CHUNK_W + BEHIND, "Endlos-Puffer zu klein");
+static_assert(RING >= AHEAD + MAX_CHUNK_W + BEHIND, "Endlos-Puffer zu klein");
 constexpr int CP_MAX = 3, CP_EVERY = 100, NPART = 12;
 
 constexpr Sfx kKick{Wave::Triangle, 160, 40, 90, 170, 0, 0, 30};
@@ -154,7 +161,7 @@ private:
     if (endless()) {
       tier_ = 0;
       map_.endless.filled = 0;
-      map_.endless.flat(16);
+      map_.endless.flat(BAR_COLS);  // ruhiger erster Takt
       dist_ = 0;
     } else {
       map_.level.load(kLevels[save_.sel]);
@@ -172,7 +179,7 @@ private:
     if (endless()) {
       tier_ = 0;
       map_.endless.filled = 0;
-      map_.endless.flat(16);
+      map_.endless.flat(BAR_COLS);  // ruhiger erster Takt
     }
     cpCount_ = 0;
     sinceRestore_ = 0;
@@ -195,8 +202,7 @@ private:
     EndlessMap& e = map_.endless;
     while (e.filled < run_.col() + AHEAD) {
       const int dist = run_.col();
-      tier_ = dist < 150 ? 0 : dist < 400 ? 1 : 2;
-      e.flat(GAP_MIN + int(ctx.random(GAP_MAX - GAP_MIN + 1)));
+      tier_ = dist < TIER1_COL ? 0 : dist < TIER2_COL ? 1 : 2;
       // zufälliger Abschnitt bis zur aktuellen Stufe, die neueste Stufe bevorzugt
       int pick;
       do {
@@ -442,14 +448,16 @@ private:
         g.pixel(sx + 1, sy, SPIKE);
         g.pixel(sx + 2, sy, SPIKE);
         break;
-      case 'o': {
+      case 'o':
+      case 'b': {  // gelbe Kugel, blauer Ring: gleiche Form, benutzt gedimmt
+        const uint16_t col = t == 'o' ? ORB_COL : RING_COL;
         const bool used = run_.usedCol == c && run_.usedRow == r;
-        const uint16_t oc = used ? dim(ORB_COL, 2) : ORB_COL;
+        const uint16_t oc = used ? dim(col, 2) : col;
         g.hline(sx + 1, sy, 2, oc);
         g.hline(sx + 1, sy + 3, 2, oc);
         g.vline(sx, sy + 1, 2, oc);
         g.vline(sx + 3, sy + 1, 2, oc);
-        if (!used && (timer_ / 8) % 2) g.fillRect(sx + 1, sy + 1, 2, 2, dim(ORB_COL, 1));
+        if (!used && (timer_ / 8) % 2) g.fillRect(sx + 1, sy + 1, 2, 2, dim(col, 1));
         break;
       }
       case '=': {
@@ -556,7 +564,7 @@ PD_REGISTER_GAME(Sprung, {
   .scoreMode   = ScoreMode::Higher,
   .minPlayers  = 1,
   .maxPlayers  = 1,
-  .saveVersion = 1,
+  .saveVersion = 5,  // 3: WOLKEN als Level 3; 4: KOPFUEBER taktfest; 5: WENDE statt ZWEI WEGE
   .stickAsDpad = true,
   .nameDe      = "SPRUNG",
 })

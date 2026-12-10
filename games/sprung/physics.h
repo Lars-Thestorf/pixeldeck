@@ -15,6 +15,7 @@ constexpr int32_t JUMP = 320;   // Sprung: 32 Ticks in der Luft, 10 px hoch
 constexpr int32_t ORB = 330;    // gelbe Kugel, Sprung in der Luft
 constexpr int32_t PAD = 440;    // Feder am Boden: ca. 19 px hoch
 constexpr int32_t VMAX = 600;   // Fallgeschwindigkeit
+constexpr int32_t FLIP = 160;   // blauer Ring: Schub in die neue Fallrichtung nach dem Umdrehen
 constexpr uint8_t ORB_BUFFER = 6;  // so viele Ticks zählt ein Druck vor dem Erreichen der Kugel
 constexpr int PLAYER_SX = 8;       // Bildschirmspalte der Spielfigur (56 px Vorschau)
 
@@ -23,6 +24,7 @@ constexpr int PLAYER_SX = 8;       // Bildschirmspalte der Spielfigur (56 px Vor
 //   ^  Stachel nach oben   v  Stachel nach unten
 //   o  gelbe Kugel (A in der Luft springt)    =  Feder (springt von selbst)
 //   G  Schwerkraft nach oben   N  Schwerkraft nach unten
+//   b  blauer Ring (A beim Berühren dreht die Schwerkraft um, mitten in der Luft)
 inline bool solid(char c) { return c == '#'; }
 
 // Level aus Abschnitten, die Spalte für Spalte aneinanderhängen.
@@ -68,7 +70,7 @@ struct Runner {
   uint32_t ticks = 0;            // seit Versuchsbeginn
   uint16_t airTicks = 0;
   uint32_t usedAt = 0;           // ticks beim Auslösen, für die Animation
-  int16_t usedCol = -1;          // zuletzt benutzte Kugel oder Feder
+  int16_t usedCol = -1;          // zuletzt benutzte Kugel, Ring oder Feder
   int8_t usedRow = -1;
   int8_t grav = 1;               // 1 = nach unten, -1 = nach oben
   uint8_t buf = 0;
@@ -142,7 +144,7 @@ struct Runner {
       }
     }
 
-    // Stacheln, Kugeln, Federn, Portale
+    // Stacheln, Kugeln, Ringe, Federn, Portale
     const int r0 = floorDiv(y, TSUB), r1 = floorDiv(y + PSIZE - 1, TSUB);
     for (int r = r0; r <= r1; ++r)
       for (int c = c0; c <= c1; ++c) {
@@ -159,6 +161,20 @@ struct Runner {
           case 'o':
             if (buf && !used) {
               vy = -grav * ORB;
+              grounded = false;
+              buf = 0;
+              usedAt = ticks;
+              usedCol = int16_t(c);
+              usedRow = int8_t(r);
+            }
+            break;
+          case 'b':
+            // Blauer Ring: Schwerkraft umdrehen, dazu ein kleiner Schub in die neue
+            // Fallrichtung. Die Figur bewegt sich sofort vom alten Boden weg und kann dort
+            // nicht zerschellen, auch wenn sie im Fallen oder am Boden drückt.
+            if (buf && !used) {
+              grav = int8_t(-grav);
+              vy = grav * FLIP;
               grounded = false;
               buf = 0;
               usedAt = ticks;

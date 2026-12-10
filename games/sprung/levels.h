@@ -6,7 +6,7 @@ namespace sprung {
 
 constexpr int TILE = 4, ROWS = 8;  // 8 Reihen zu 4 px = 32 px Höhe
 constexpr int MAX_SEGS = 64;
-constexpr int MAX_CHUNK_W = 64;  // breitester Endlos-Abschnitt (Puffergröße in game.cpp)
+constexpr int MAX_CHUNK_W = 90;  // breitester Endlos-Abschnitt, 2 Takte (Puffergröße in game.cpp)
 
 // Ein Abschnitt: 8 gleich lange Zeilen, oben nach unten. Zeichen siehe physics.h.
 struct Seg {
@@ -32,8 +32,9 @@ struct Level {
 constexpr int kLevelCount = 5;
 extern const Level kLevels[kLevelCount];
 
-// Abschnitte für den Endlos-Modus. Jeder beginnt und endet auf ebenem Boden
-// mit normaler Schwerkraft. tier: 0 leicht, 1 mittel, 2 schwer.
+// Abschnitte für den Endlos-Modus, taktfest: 45 oder 90 Spalten breit (1 oder 2 Takte),
+// alle Drücke auf Achteln. Jeder beginnt und endet mit der Figur ruhig am Boden, normale
+// Schwerkraft, Taste los (Übergangsregel siehe levels.cpp). tier: 0 leicht, 1 mittel, 2 schwer.
 struct Chunk {
   const Seg* seg;
   uint8_t tier;
