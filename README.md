@@ -18,9 +18,25 @@ ctest --test-dir build        # Unit-Tests + Headless-Smoke-Tests
 Optionen: `./build/pixeldeck --help`. Esc beendet, F2 schaltet LED-Optik/Pixel.
 Systemmenü: Start im Launcher, Enter+Rechts-Shift 1 s halten im Spiel.
 
-Tastatur 1 (Spieler 1, rechte Hälfte): Pfeile, `;` `.` `O` `K` = A B X Y, `I`/`P` = L/R.
+Tastatur 1 (Spieler 1, rechte Hälfte): Pfeile, `;` `.` `O` `K` = A B X Y, `I`/`P` = L/R
+(deutsche Tastatur: `Ö` statt `;`).
 Tastatur 2 (linke Hälfte): WASD, `H` `B` `T` `F` = A B X Y, `Q`/`E` = L/R, `2`/`1` = Start/Select.
 Tastatur 2 und SDL-Gamepads treten mit A bei; Profile, Spieler und Rekorde im Systemmenü.
+
+Die Belegung steht in `pixeldeck-keys.ini` neben dem Programm (beim ersten Start angelegt,
+sonst im Datenordner `~/.pixeldeck` bzw. `%APPDATA%\pixeldeck`). Tasten heißen dort wie ihre
+Beschriftung, z. B. `a = Ö` oder `a = Space`; F5 lädt die Datei neu, Löschen setzt sie zurück.
+Freie Tasten nennt das Log beim Drücken mit ihrem Namen.
+
+## Windows-Build unter Linux
+
+Mit MinGW-w64 (Debian: `g++-mingw-w64-x86-64-posix`) und zum Testen wine:
+
+```sh
+cmake -S . -B build-win -DCMAKE_TOOLCHAIN_FILE=cmake/mingw-w64.cmake -DCMAKE_BUILD_TYPE=Release
+cmake --build build-win -j
+wine build-win/pixeldeck.exe
+```
 
 ## CI und Releases
 

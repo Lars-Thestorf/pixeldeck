@@ -3,8 +3,10 @@
 
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <random>
+#include <string>
 #include <vector>
 
 #include "pd/hal/app.h"
@@ -15,6 +17,7 @@
 #include "pd/hal/random.h"
 #include "pd/hal/time.h"
 #include "pd/input.h"
+#include "keymap.h"
 #include "sim.h"
 
 namespace pd::pc {
@@ -46,7 +49,157 @@ struct State {
   };
   static constexpr int kMaxPads = 6;
   Pad pads[kMaxPads];
+  KeyMap keys = defaultKeyMap();
+  std::string keyFile;           // Pfad der geladenen INI, leer = nur Vorgaben
+  // Tasten, für die SDL keinen Scancode kennt (z. B. Wine mit nicht erkanntem Layout),
+  // belegt die INI als "raw:0x63"; intern Code kRawBase + Index, Zustand aus den Events
+  static constexpr int kRawBase = 0x1000, kRawCount = 0x200;
+  bool rawDown[kRawCount] = {};
+  bool keyLogged[SDL_SCANCODE_COUNT + kRawCount] = {};  // freie Taste schon gemeldet
 } g;
+
+// Rohcode der Plattform -> interner Code (0 = nicht darstellbar). Einfache Codes
+// 0x01-0xFF und erweiterte 0xE0xx (Windows-Scancodes).
+int rawToCode(unsigned raw) {
+  if (raw > 0 && raw < 0x100) return State::kRawBase + int(raw);
+  if ((raw >> 8) == 0xE0) return State::kRawBase + 0x100 + int(raw & 0xFF);
+  return 0;
+}
+bool isRawCode(int code) { return code >= State::kRawBase && code < State::kRawBase + State::kRawCount; }
+int logIndex(int code) {
+  return isRawCode(code) ? SDL_SCANCODE_COUNT + code - State::kRawBase : code;
+}
+
+// interner Code einer Taste aus dem Event: SDL-Scancode, sonst Rohcode
+int eventCode(const SDL_KeyboardEvent& k) {
+  if (k.scancode != SDL_SCANCODE_UNKNOWN && k.scancode < SDL_SCANCODE_COUNT) return int(k.scancode);
+  return rawToCode(k.raw);
+}
+
+// keymap.cpp kennt SDL nicht und nutzt die USB-HID-Nummern direkt
+static_assert(SDL_SCANCODE_A == 4 && SDL_SCANCODE_SEMICOLON == 51 && SDL_SCANCODE_UP == 82 &&
+              SDL_SCANCODE_KP_0 == 98 && SDL_SCANCODE_RSHIFT == 229, "Scancodes");
+
+// Tastenname -> Scancode: zuerst nach Beschriftung im aktuellen Layout ("Ö" auf
+// deutscher Tastatur), dann SDL-Scancode-Name (US-Position), dann "scancode:<n>".
+int resolveKey(const std::string& name) {
+  if (name.compare(0, 9, "scancode:") == 0) {
+    char* end = nullptr;
+    const long v = std::strtol(name.c_str() + 9, &end, 10);
+    return (*end == 0 && v > 0 && v < SDL_SCANCODE_COUNT) ? int(v) : 0;
+  }
+  if (name.compare(0, 4, "raw:") == 0) {
+    char* end = nullptr;
+    const unsigned long v = std::strtoul(name.c_str() + 4, &end, 0);
+    return *end == 0 ? rawToCode(unsigned(v)) : 0;
+  }
+  const SDL_Keycode key = SDL_GetKeyFromName(name.c_str());
+  if (key != SDLK_UNKNOWN) {
+    const SDL_Scancode sc = SDL_GetScancodeFromKey(key, nullptr);
+    if (sc != SDL_SCANCODE_UNKNOWN) return int(sc);
+  }
+  return int(SDL_GetScancodeFromName(name.c_str()));
+}
+
+// Scancode -> Name nach Beschriftung, der beim Einlesen wieder dieselbe Taste ergibt
+std::string keyName(int sc) {
+  if (isRawCode(sc)) {
+    const int i = sc - State::kRawBase;
+    char buf[16];
+    std::snprintf(buf, sizeof buf, "raw:0x%x", unsigned(i < 0x100 ? i : 0xE000 | (i & 0xFF)));
+    return buf;
+  }
+  const SDL_Keycode key = SDL_GetKeyFromScancode(SDL_Scancode(sc), SDL_KMOD_NONE, false);
+  const char* n = SDL_GetKeyName(key);
+  if (n && *n && resolveKey(n) == sc) return n;
+  n = SDL_GetScancodeName(SDL_Scancode(sc));
+  if (n && *n && resolveKey(n) == sc) return n;
+  return "scancode:" + std::to_string(sc);
+}
+
+bool fileExists(const std::string& path) {
+  SDL_PathInfo info;
+  return SDL_GetPathInfo(path.c_str(), &info) && info.type == SDL_PATHTYPE_FILE;
+}
+
+// Datei suchen: --keys, sonst neben dem Programm, sonst im Datenordner.
+// Fehlt sie, mit der Standardbelegung anlegen (neben dem Programm, falls beschreibbar).
+std::string findKeyFile() {
+  constexpr const char* kName = "pixeldeck-keys.ini";
+  std::vector<std::string> cand;
+  if (!g.cfg.keyFile.empty()) {
+    cand.push_back(g.cfg.keyFile);
+  } else {
+    if (const char* base = SDL_GetBasePath()) cand.push_back(std::string(base) + kName);
+    std::string data = dataDirPath();
+    if (!data.empty() && data.back() != '/' && data.back() != '\\') data += '/';
+    cand.push_back(data + kName);
+  }
+  for (const std::string& c : cand)
+    if (fileExists(c)) return c;
+  const std::string text = writeKeyIni(defaultKeyMap(), keyName);
+  for (const std::string& c : cand) {
+    if (c == cand.back() && cand.size() > 1) {  // Datenordner evtl. noch nicht angelegt
+      const size_t slash = c.find_last_of("/\\");
+      if (slash != std::string::npos) SDL_CreateDirectory(c.substr(0, slash).c_str());
+    }
+    if (SDL_SaveFile(c.c_str(), text.data(), text.size())) {
+      std::fprintf(stderr, "[INFO] Tastenbelegung angelegt: %s\n", c.c_str());
+      return c;
+    }
+  }
+  std::fprintf(stderr, "[WARN] Tastenbelegung konnte nicht angelegt werden (%s), "
+               "Standardbelegung aktiv\n", cand.front().c_str());
+  return {};
+}
+
+void printKeySummary() {
+  for (int l = 0; l < kKeyLayouts; ++l) {
+    std::string s;
+    static const int kShow[] = {8, 9, 10, 11, 0, 1, 2, 3, 4, 5, 6, 7};
+    for (int t : kShow) {
+      s += s.empty() ? "" : ", ";
+      s += std::string(keyTargetName(t)) + "=";
+      const uint16_t* slots = g.keys.layout[l].keys[t];
+      bool any = false;
+      for (int i = 0; i < kKeysPerTarget; ++i)
+        if (slots[i]) { s += (any ? "/" : "") + keyName(slots[i]); any = true; }
+      if (!any) s += "-";
+    }
+    std::fprintf(stderr, "[INFO] Tastatur %d: %s\n", l + 1, s.c_str());
+  }
+}
+
+void loadKeys() {
+  g.keys = defaultKeyMap();
+  g.keyFile = findKeyFile();
+  if (g.keyFile.empty()) { printKeySummary(); return; }
+  size_t size = 0;
+  void* data = SDL_LoadFile(g.keyFile.c_str(), &size);
+  if (!data) {
+    std::fprintf(stderr, "[WARN] Tastenbelegung %s: %s, Standardbelegung aktiv\n",
+                 g.keyFile.c_str(), SDL_GetError());
+    printKeySummary();
+    return;
+  }
+  const std::string text(static_cast<const char*>(data), size);
+  SDL_free(data);
+  std::vector<std::string> warnings;
+  parseKeyIni(text, g.keys, resolveKey, warnings);
+  for (const std::string& w : warnings)
+    std::fprintf(stderr, "[WARN] %s, %s\n", g.keyFile.c_str(), w.c_str());
+  std::fprintf(stderr, "[INFO] Tastenbelegung aus %s (F5 lädt neu)\n", g.keyFile.c_str());
+  printKeySummary();
+  std::memset(g.keyLogged, 0, sizeof g.keyLogged);
+}
+
+bool keyMapped(int sc) {
+  for (const KeyLayout& l : g.keys.layout)
+    for (const auto& slots : l.keys)
+      for (uint16_t k : slots)
+        if (k == sc) return true;
+  return false;
+}
 
 // Stabile Geräte-ID eines Gamepads: GUID + Seriennummer, bei gleichen Geräten ohne
 // Seriennummer zusätzlich die Reihenfolge. Hohes Bit gesetzt (Tastaturen: 1, 2).
@@ -165,13 +318,33 @@ void handleEvents() {
       case SDL_EVENT_GAMEPAD_REMOVED:
         closePad(ev.gdevice.which);
         break;
+      case SDL_EVENT_KEY_UP:
       case SDL_EVENT_KEY_DOWN:
-        if (ev.key.repeat) break;
+        if (g.cfg.logKeys)  // Fehlersuche: was SDL vom System bekommt
+          std::fprintf(stderr, "[INFO] Taste %s: scancode %d \"%s\", keycode 0x%x \"%s\", raw 0x%x%s\n",
+                       ev.type == SDL_EVENT_KEY_DOWN ? "unten" : "oben", int(ev.key.scancode),
+                       SDL_GetScancodeName(ev.key.scancode), unsigned(ev.key.key),
+                       SDL_GetKeyName(ev.key.key), unsigned(ev.key.raw),
+                       ev.key.repeat ? " (Wiederholung)" : "");
+        if (const int code = eventCode(ev.key); isRawCode(code))
+          g.rawDown[code - State::kRawBase] = ev.type == SDL_EVENT_KEY_DOWN;
+        if (ev.type == SDL_EVENT_KEY_UP || ev.key.repeat) break;
         if (ev.key.scancode == SDL_SCANCODE_ESCAPE) g.quit = true;
         if (ev.key.scancode == SDL_SCANCODE_F2) {
           g.cfg.led = !g.cfg.led;
           std::fprintf(stderr, "[INFO] Anzeige: %s\n", g.cfg.led ? "LED-Optik" : "Pixel");
+        } else if (ev.key.scancode == SDL_SCANCODE_F5) {
+          loadKeys();
+        } else if (const int code = eventCode(ev.key);
+                   code && ev.key.scancode != SDL_SCANCODE_ESCAPE && !keyMapped(code) &&
+                   !g.keyLogged[logIndex(code)]) {
+          // hilft beim Bearbeiten der INI: Name der Taste, wie sie dort einzutragen ist
+          g.keyLogged[logIndex(code)] = true;
+          std::fprintf(stderr, "[INFO] Taste \"%s\" ist nicht belegt\n", keyName(code).c_str());
         }
+        break;
+      case SDL_EVENT_WINDOW_FOCUS_LOST:  // wie SDL selbst: ohne Fokus gilt nichts als gedrückt
+        std::memset(g.rawDown, 0, sizeof g.rawDown);
         break;
       default:
         break;
@@ -179,8 +352,27 @@ void handleEvents() {
   }
 }
 
-int8_t axis(const bool* k, SDL_Scancode neg, SDL_Scancode pos) {
-  return int8_t((k[pos] ? 127 : 0) - (k[neg] ? 127 : 0));
+bool anyHeld(const bool* k, const uint16_t* slots) {
+  for (int i = 0; i < kKeysPerTarget; ++i)
+    if (slots[i] && (isRawCode(slots[i]) ? g.rawDown[slots[i] - State::kRawBase]
+                                         : slots[i] < SDL_SCANCODE_COUNT && k[slots[i]]))
+      return true;
+  return false;
+}
+
+// Tastenzustand eines Layouts als Rohdaten (Buttons und Sticks)
+pd::hal::input::RawInput readLayout(const bool* k, const KeyLayout& l) {
+  pd::hal::input::RawInput r{0, 0, 0, 0, 0};
+  for (int t = 0; t < kTgtButtons; ++t)
+    if (anyHeld(k, l.keys[t])) r.buttons |= uint16_t(1u << t);
+  auto axis = [&](int neg) {
+    return int8_t((anyHeld(k, l.keys[neg + 1]) ? 127 : 0) - (anyHeld(k, l.keys[neg]) ? 127 : 0));
+  };
+  r.lx = axis(kTgtLxNeg);
+  r.ly = axis(kTgtLyNeg);
+  r.rx = axis(kTgtRxNeg);
+  r.ry = axis(kTgtRyNeg);
+  return r;
 }
 
 }  // namespace
@@ -225,9 +417,9 @@ void init() {
   SDL_SetTextureScaleMode(g.tex, SDL_SCALEMODE_NEAREST);
   g.videoOk = true;
   std::fprintf(stderr,
-               "[INFO] Simulator: Esc beendet, F2 schaltet LED-Optik/Pixel. Tastatur 1 rechts "
-               "(Pfeile, ; . O K), Tastatur 2 links (WASD, H B T F), Gamepads per A. "
-               "Tasten nach US-Position.\n");
+               "[INFO] Simulator: Esc beendet, F2 schaltet LED-Optik/Pixel, F5 lädt die "
+               "Tastenbelegung neu. Tastatur 2 und Gamepads treten per A bei.\n");
+  pd::pc::loadKeys();
 }
 
 void present(const uint16_t* fb) {
@@ -306,37 +498,9 @@ size_t poll(Device* out, size_t max) {
   pd::pc::handleEvents();
   if (g.cfg.fuzzInput) return nFuzz;
 
-  // Tastatur, zwei Layouts (SPEC 15). Scancodes = physische US-Position.
+  // Tastatur, zwei Layouts aus pixeldeck-keys.ini (SPEC 15)
   const bool* k = SDL_GetKeyboardState(nullptr);
-  using B = pd::Button;
-  struct Map { SDL_Scancode sc; B b; };
-  // Layout 1, rechte Hälfte: Pfeile, Aktionstasten als Raute um L
-  static const Map kMap1[] = {
-    {SDL_SCANCODE_UP, B::Up},          {SDL_SCANCODE_DOWN, B::Down},
-    {SDL_SCANCODE_LEFT, B::Left},      {SDL_SCANCODE_RIGHT, B::Right},
-    {SDL_SCANCODE_SEMICOLON, B::A},    {SDL_SCANCODE_PERIOD, B::B},
-    {SDL_SCANCODE_O, B::X},            {SDL_SCANCODE_K, B::Y},
-    {SDL_SCANCODE_I, B::L},            {SDL_SCANCODE_P, B::R},
-    {SDL_SCANCODE_RETURN, B::Start},   {SDL_SCANCODE_RSHIFT, B::Select},
-    {SDL_SCANCODE_KP_0, B::L3},        {SDL_SCANCODE_PAGEUP, B::R3},
-  };
-  // Layout 2, linke Hälfte: WASD, Aktionstasten als Raute um G
-  static const Map kMap2[] = {
-    {SDL_SCANCODE_W, B::Up},           {SDL_SCANCODE_S, B::Down},
-    {SDL_SCANCODE_A, B::Left},         {SDL_SCANCODE_D, B::Right},
-    {SDL_SCANCODE_H, B::A},            {SDL_SCANCODE_B, B::B},
-    {SDL_SCANCODE_T, B::X},            {SDL_SCANCODE_F, B::Y},
-    {SDL_SCANCODE_Q, B::L},            {SDL_SCANCODE_E, B::R},
-    {SDL_SCANCODE_2, B::Start},        {SDL_SCANCODE_1, B::Select},
-  };
-  uint16_t buttons = 0;
-  for (const Map& m : kMap1)
-    if (k[m.sc]) buttons |= uint16_t(m.b);
-  d.state.buttons = buttons;
-  d.state.lx = pd::pc::axis(k, SDL_SCANCODE_KP_4, SDL_SCANCODE_KP_6);
-  d.state.ly = pd::pc::axis(k, SDL_SCANCODE_KP_8, SDL_SCANCODE_KP_5);
-  d.state.rx = pd::pc::axis(k, SDL_SCANCODE_DELETE, SDL_SCANCODE_PAGEDOWN);
-  d.state.ry = pd::pc::axis(k, SDL_SCANCODE_HOME, SDL_SCANCODE_END);
+  d.state = pd::pc::readLayout(k, g.keys.layout[0]);
 
   size_t n = 1;
   if (n < max) {
@@ -345,13 +509,12 @@ size_t poll(Device* out, size_t max) {
     d2.type = DeviceType::Keyboard;
     std::snprintf(d2.name, sizeof d2.name, "TASTATUR 2");
     d2.connected = true;
-    d2.state = RawInput{0, 0, 0, 0, 0};
-    for (const Map& m : kMap2)
-      if (k[m.sc]) d2.state.buttons |= uint16_t(m.b);
+    d2.state = pd::pc::readLayout(k, g.keys.layout[1]);
   }
 
   // SDL-Gamepads. Belegung nach Position wie am Nintendo-Pad [Annahme]:
   // rechts = A, unten = B, oben = X, links = Y. Trigger zählen zusätzlich als L/R.
+  using B = pd::Button;
   struct PadMap { SDL_GamepadButton sb; B b; };
   static const PadMap kPad[] = {
     {SDL_GAMEPAD_BUTTON_EAST, B::A},          {SDL_GAMEPAD_BUTTON_SOUTH, B::B},

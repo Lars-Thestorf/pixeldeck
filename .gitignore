@@ -9,3 +9,4 @@ platform/pixeldeck/esp32/sdkconfig.old
 platform/pixeldeck/xmega/obj/
 platform/pixeldeck/xmega/LaLeMa.*
 __pycache__/
+build-win/

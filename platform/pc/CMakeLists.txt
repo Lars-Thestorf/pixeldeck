@@ -23,6 +23,7 @@ add_executable(pixeldeck
   audio_pc.cpp
   sdl_hal.cpp
   heap_guard.cpp
+  keymap.cpp
   net_pc.cpp
   png.cpp
   storage_pc.cpp

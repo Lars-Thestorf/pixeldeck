@@ -24,6 +24,8 @@ void usage() {
       "  --data-dir <pfad>   Ablage für Spielstände/Einstellungen (Standard ~/.pixeldeck)\n"
       "  --webpad            WebPad sofort einschalten (sonst im Systemmenü); headless in Echtzeit\n"
       "  --webpad-port <n>   Port des WebPads (Standard 8080, 0 = aus)\n"
+      "  --keys <datei.ini>  Tastenbelegung (Standard pixeldeck-keys.ini neben dem Programm)\n"
+      "  --log-keys          jedes Tastenereignis ins Log (Fehlersuche)\n"
       "  --mute              ohne Ton\n"
       "  --wav <datei.wav>   Ton in eine WAV-Datei statt auf den Lautsprecher (auch headless)\n"
       "  --list              registrierte Spiele auflisten\n"
@@ -33,9 +35,11 @@ void usage() {
       "  Pos1/Entf/Ende/Bild-ab rechter Stick, KP0/Bild-auf = L3/R3.\n"
       "Tastatur 2 (linke Hälfte, Beitritt mit A): WASD D-Pad, H B T F = A B X Y, Q/E = L/R,\n"
       "  2/1 = Start/Select.\n"
+      "Standardbelegung nach US-Position (deutsch: Ö statt ;). Änderbar in pixeldeck-keys.ini\n"
+      "  neben dem Programm (beim ersten Start angelegt, löschen setzt zurück, F5 lädt neu).\n"
       "Gamepads (SDL): Beitritt mit A (rechte Aktionstaste), Rumble wird unterstützt.\n"
       "WebPad: Systemmenü > WEBPAD, dann am Handy http://<PC-IP>:<Port>/ öffnen.\n"
-      "Tasten nach US-Position. Esc beendet, F2 LED-Optik/Pixel.\n"
+      "Esc beendet, F2 LED-Optik/Pixel.\n"
       "Systemmenü: Start im Launcher, Start+Select 1 s im Spiel.\n");
 }
 
@@ -93,6 +97,10 @@ int main(int argc, char** argv) {
       opts.webpad = true; pd::pc::config().webpadForce = true;
     } else if (!std::strcmp(a, "--webpad-port") && parseU32(v, n) && n <= 65535) {
       pd::pc::config().webpadPort = int(n); ++i;
+    } else if (!std::strcmp(a, "--keys") && v) {
+      pd::pc::config().keyFile = v; ++i;
+    } else if (!std::strcmp(a, "--log-keys")) {
+      pd::pc::config().logKeys = true;
     } else if (!std::strcmp(a, "--mute")) {
       pd::pc::config().audio = false;
     } else if (!std::strcmp(a, "--wav") && v) {

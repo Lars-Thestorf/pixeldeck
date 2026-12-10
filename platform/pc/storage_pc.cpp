@@ -39,6 +39,8 @@ fs::path file(const char* ns, const char* key) {
 
 }  // namespace
 
+std::string pd::pc::dataDirPath() { return baseDir().string(); }
+
 namespace pd::hal::storage {
 
 bool load(const char* ns, const char* key, void* buf, size_t len, size_t* outLen) {
