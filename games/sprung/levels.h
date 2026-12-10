@@ -29,7 +29,7 @@ struct Level {
   uint16_t bg, fill, edge;      // Farben (RGB565): Hintergrund, Block, Blockkante
 };
 
-constexpr int kLevelCount = 4;
+constexpr int kLevelCount = 5;
 extern const Level kLevels[kLevelCount];
 
 // Abschnitte für den Endlos-Modus. Jeder beginnt und endet auf ebenem Boden

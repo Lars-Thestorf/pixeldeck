@@ -1,6 +1,6 @@
 // SPRUNG: Auto-Runner, 1 Spieler. Die Figur läuft von selbst nach rechts,
 // A (oder B, Hoch) springt; Halten springt bei jeder Landung erneut.
-// Drei feste Level mit Fortschritt in Prozent und Versuchszähler, Übungsmodus mit
+// Fünf feste Level mit Fortschritt in Prozent und Versuchszähler, Übungsmodus mit
 // Checkpoints und ein Endlos-Modus aus zufälligen Abschnitten (Highscore = Strecke).
 // X führt zurück zur Auswahl.
 #include <cstdio>

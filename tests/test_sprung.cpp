@@ -149,6 +149,24 @@ TEST_CASE("sprung: Level und Abschnitte brauchen kein bildgenaues Timing") {
   }
 }
 
+TEST_CASE("sprung: TAKT ist im Takt der Musik lösbar") {
+  // Die Musik macht alle 15 Ticks einen Achtel-Schritt (game.cpp, music()), beginnend mit
+  // dem ersten Tick des Versuchs. Darf die Taste nur auf Achteln wechseln (drücken auf
+  // einem, loslassen frühestens auf dem nächsten), muss TAKT trotzdem lösbar sein.
+  int idx = -1;
+  for (int i = 0; i < kLevelCount; ++i)
+    if (std::strcmp(kLevels[i].nameDe, "TAKT") == 0) idx = i;
+  REQUIRE(idx >= 0);
+  LevelMap m;
+  m.load(kLevels[idx]);
+  int reached = 0;
+  const int ticks = solve(m, reached, 15, 0);
+  CAPTURE(reached);
+  CHECK(ticks > 0);
+  // Gegenprobe: um ein halbes Achtel versetzt (zwischen den Schlägen) geht es nicht.
+  CHECK(solve(m, reached, 15, 7) < 0);
+}
+
 TEST_CASE("sprung: jeder Endlos-Abschnitt ist lösbar") {
   for (int i = 0; i < kChunkCount; ++i) {
     CAPTURE(i);
